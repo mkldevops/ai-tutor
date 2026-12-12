@@ -131,6 +131,12 @@ function MissionHero({
 				{active && (mission.moves.length > 1 || mission.moves.some((m) => m.kind === "review")) && (
 					<MissionMoves moves={mission.moves} />
 				)}
+				{active && mission.deferredReviews > 0 && (
+					<p className="text-sm text-soft" data-testid="deferred-reviews">
+						{mission.deferredReviews} more {mission.deferredReviews === 1 ? "recall is" : "recalls are"} waiting. Nova
+						brings them in after the new step.
+					</p>
+				)}
 				{transition && (
 					<p className="text-sm text-soft" data-testid="unit-transition">
 						Unit complete: {transition.finished.title}. Next: {SUBJECTS[transition.next.subject]} ·{" "}

@@ -11,6 +11,7 @@ import { answerFormat, LessonSummary, PHASE_SUPPORT } from "#/components/lesson-
 import { BLANK, numberLineFor } from "#/components/missing-number";
 import { NumberLine, PromptText } from "#/components/missing-number-view";
 import { Confetti, RateConfidence } from "#/components/mission-complete";
+import { recallUnlock } from "#/components/mission-day";
 import { Nova } from "#/components/nova";
 import { novaStateForLesson } from "#/components/nova-state";
 import { formatDate, formatWeekday, StatusBadge } from "#/components/status";
@@ -438,8 +439,8 @@ function LessonPage() {
 								<div>
 									<p className="meta">Next review check</p>
 									<p className="mt-1 text-sm">
-										{formatDate(session.result.nextReviewAt)}. A short check to see what you remember then. Pass it and
-										this step becomes Lasting.
+										{formatDate(session.result.nextReviewAt)}. A short check to see what you remember then.{" "}
+										{recallUnlock(session.result.status)}
 									</p>
 								</div>
 							</div>

@@ -3,6 +3,7 @@ import { PROGRAMME_BY_YEAR, programmeSteps } from "#/curriculum/programme";
 import type { CompetencyStatus, Subject } from "#/domain/types";
 import {
 	type CompletedMission,
+	deferredReviews,
 	isActiveMission,
 	MISSION_HISTORY_WINDOW,
 	type Mission,
@@ -42,12 +43,13 @@ export type MissionMoveView = {
 
 export type FocusDay = { date: string; label: string; focused: boolean; today: boolean };
 
-export type NextRecall = { code: string; title: string; at: string };
+export type NextRecall = { code: string; title: string; at: string; status: CompetencyStatus };
 
 export type MissionResponse = Mission & {
 	objective: { code: string; title: string; subject: Subject; strand: string } | null;
 	course: Course;
 	moves: MissionMoveView[];
+	deferredReviews: number;
 	timeBox: Pick<TimeBox, "limitMinutes" | "activeMs" | "spent" | "reason">;
 	focusDays: FocusDay[];
 	today: { id: string; code: string; title: string; kind: "lesson" | "review"; finished: boolean }[];
@@ -225,8 +227,9 @@ export async function getMission(deps: Deps, actor: Actor, studentId: string): P
 		}),
 		timeBox: { limitMinutes: box.limitMinutes, activeMs: box.activeMs, spent: box.spent, reason: box.reason },
 		focusDays: focusWeek(activity.sessions, now),
+		deferredReviews: deferredReviews(ctx.input),
 		today: todaysWork(activity.sessions, now),
-		nextRecall: nextRecall(ctx.pendingReviews, ctx.inProgramme, now, box.spent),
+		nextRecall: nextRecall(ctx.pendingReviews, ctx.inProgramme, statuses, now, box.spent),
 	};
 	if (!isActiveMission(mission)) return { ...mission, objective: null, ...extras };
 	const o = getObjective(mission.objectiveCode);
@@ -254,6 +257,7 @@ function todaysWork(sessions: readonly (ActivitySession & { objectiveCode: strin
 function nextRecall(
 	pending: readonly { objectiveCode: string; dueAt: string }[],
 	inProgramme: ReadonlySet<string>,
+	statuses: ReadonlyMap<string, CompetencyStatus>,
 	now: Date,
 	dayClosed: boolean,
 ): NextRecall | null {
@@ -264,5 +268,10 @@ function nextRecall(
 	const tomorrow = new Date(`${utcDay(new Date(now.getTime() + DAY_MS))}T00:00:00.000Z`);
 	const floor = dayClosed ? tomorrow.getTime() : now.getTime();
 	const at = new Date(Math.max(Date.parse(first.dueAt), floor)).toISOString();
-	return { code: first.objectiveCode, title: getObjective(first.objectiveCode)?.title ?? first.objectiveCode, at };
+	return {
+		code: first.objectiveCode,
+		title: getObjective(first.objectiveCode)?.title ?? first.objectiveCode,
+		at,
+		status: statuses.get(first.objectiveCode) ?? "not_started",
+	};
 }

@@ -1,3 +1,4 @@
+import type { CompetencyStatus } from "#/domain/types";
 import type { FocusDay, MissionMoveView, MissionResponse, NextRecall } from "#/server/services/mission";
 import { Nova } from "./nova";
 import { formatDate, formatWeekday } from "./status";
@@ -103,6 +104,12 @@ export function focusCount(days: FocusDay[]) {
 	return days.filter((d) => d.focused).length;
 }
 
+export function recallUnlock(status: CompetencyStatus): string {
+	if (status === "secure") return "Pass it and this step becomes Lasting.";
+	if (status === "mastered") return "Pass it and this step stays Lasting.";
+	return "Pass it and this step is back on track.";
+}
+
 export function RecallCard({ recall }: { recall: NextRecall }) {
 	return (
 		<div className="card flex items-center gap-5" data-testid="next-recall">
@@ -110,7 +117,7 @@ export function RecallCard({ recall }: { recall: NextRecall }) {
 			<div>
 				<p className="meta">Next recall</p>
 				<p className="mt-1 text-sm">
-					{recall.title}, {formatDate(recall.at)}. Pass it and this step becomes Lasting.
+					{recall.title}, {formatDate(recall.at)}. {recallUnlock(recall.status)}
 				</p>
 			</div>
 		</div>
@@ -131,14 +138,16 @@ export function MissionLanding({ mission, name }: { mission: MissionResponse; na
 				<p className="meta" data-testid="landing-meta">
 					Mission landed · {timeBox.limitMinutes} min
 				</p>
-				<span className="chip" data-testid="focus-count">
-					{focus} focus {focus === 1 ? "day" : "days"} this week
-				</span>
+				{focus > 0 && (
+					<span className="chip" data-testid="focus-count">
+						{focus} focus {focus === 1 ? "day" : "days"} this week
+					</span>
+				)}
 			</div>
 			<div className="grid items-center gap-5 sm:grid-cols-[1fr_auto]">
 				<div className="space-y-3">
 					<h2 id="landing-title" className="font-display text-4xl leading-none sm:text-5xl">
-						Time to land. <i className="text-accent">Good focus today.</i>
+						Time to land. <i className="text-accent">Well flown today.</i>
 					</h2>
 					<p className="text-soft" data-testid="landing-copy">
 						{timeBox.reason === "wall"

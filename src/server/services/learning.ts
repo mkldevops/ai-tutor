@@ -24,7 +24,7 @@ import {
 import { isActiveMission, type Mission } from "#/learning-engine/mission";
 import { countFailedAssessments } from "#/learning-engine/programme";
 import { nextReviewDate } from "#/learning-engine/scheduling";
-import { spentBeforeLastEvent } from "#/learning-engine/time-box";
+import { spentBeforeLastEvent, timeBox } from "#/learning-engine/time-box";
 import type { CompetencyRecord, DataStore, LearningSessionRecord } from "../store/types";
 import { AppError, notFound } from "./errors";
 import { type Actor, audit, requireStudent } from "./family";
@@ -78,6 +78,7 @@ async function respond(
 	session: LearningSessionRecord,
 	now: Date,
 	extra: Partial<Pick<SessionResponse, "feedback" | "hint">> = {},
+	knownEvents?: readonly string[],
 ): Promise<SessionResponse> {
 	const objective = getObjective(session.objectiveCode);
 	if (!objective) throw notFound("Objective");
@@ -94,7 +95,9 @@ async function respond(
 	const student = await store.students.get(session.studentId);
 	const timeUp =
 		student !== null && session.kind !== "extra" && session.phase !== "complete"
-			? (await missionTimeBox(store, student, now)).spent
+			? knownEvents
+				? timeBox(knownEvents, now, programmeSettingsOf(student).missionMinutes).spent
+				: (await missionTimeBox(store, student, now)).spent
 			: false;
 	return {
 		sessionId: session.id,
@@ -121,13 +124,14 @@ async function getCompetency(store: DataStore, studentId: string, objectiveCode:
 }
 
 async function requireTimeLeft(store: DataStore, session: LearningSessionRecord, now: Date) {
-	if (session.kind === "extra") return;
+	if (session.kind === "extra") return undefined;
 	const student = await store.students.get(session.studentId);
 	if (!student) throw notFound("Student");
 	const { events } = await missionActivity(store, student.id);
 	if (spentBeforeLastEvent(events, now, programmeSettingsOf(student).missionMinutes)) {
 		throw new AppError("time_up", TIME_UP_MESSAGE);
 	}
+	return events;
 }
 
 const TIME_UP_MESSAGE = "Today's mission time is up. Extra practice is still open.";
@@ -263,11 +267,11 @@ export async function answerSession(deps: Deps, actor: Actor, sessionId: string,
 	const { store } = deps;
 	const now = deps.now?.() ?? new Date();
 	const session = await requireOpenSession(store, actor, sessionId, now);
-	await requireTimeLeft(store, session, now);
+	const events = await requireTimeLeft(store, session, now);
 	const item = currentItem(session.state);
 	const { state, entry, feedback } = wrapLesson(() => submitAnswer(session.state, response));
 	if (!item) throw new AppError("invalid", "No question is waiting for an answer.");
-	await store.assessment_attempts.create({
+	const attempt = await store.assessment_attempts.create({
 		familyId: session.familyId,
 		studentId: session.studentId,
 		objectiveCode: entry.objectiveCode,
@@ -292,7 +296,7 @@ export async function answerSession(deps: Deps, actor: Actor, sessionId: string,
 		}
 		await recomputeCompetency(deps, session.familyId, session.studentId, session.objectiveCode, now);
 	}
-	return respond(store, saved, now, { feedback });
+	return respond(store, saved, now, { feedback }, events && [...events, attempt.createdAt, saved.updatedAt]);
 }
 
 const CONFIDENCE_PHASES: Record<ConfidenceMoment, string[]> = {
