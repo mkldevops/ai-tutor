@@ -7,6 +7,7 @@ import {
 } from "#/learning-engine/longitudinal";
 import { DEFAULT_POLICY, type MasteryPolicy } from "#/learning-engine/mastery";
 import type { DataStore } from "../store/types";
+import { latestEvidence } from "./evidence";
 import { type Actor, requireStudent } from "./family";
 import { allowedObjectives } from "./learning";
 
@@ -37,7 +38,7 @@ export async function getStudentOutcomes(deps: Deps, actor: Actor, studentId: st
 	const scope = { studentId: student.id, familyId: actor.familyId };
 	const max = deps.maxRows ?? OUTCOMES_MAX_ROWS;
 	const reads = await Promise.all([
-		store.assessment_attempts.listLatest(scope, max),
+		latestEvidence(store, scope, max),
 		store.mastery_events.listLatest(scope, max),
 		store.revision_schedules.listLatest({ ...scope, status: "pending" }, max),
 	]);

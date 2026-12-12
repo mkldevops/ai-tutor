@@ -6,6 +6,7 @@ import { z } from "zod";
 import { ReplyCutError } from "#/ai/reply-guard";
 import { getObjective, getPrerequisiteCodes } from "#/curriculum/england-nc";
 import { type RetrievalDeps, retrieveApprovedKnowledge } from "#/knowledge/retrieval";
+import { evidenceAttempts } from "#/learning-engine/sprint";
 import type { AppConfig } from "#/server/config";
 import type { TutorStreamer } from "#/server/services/tutor-chat";
 import type { DataStore } from "#/server/store/types";
@@ -107,7 +108,7 @@ export function buildTutorTools(store: DataStore, scope: TutorScope, knowledge?:
 					{ limit: 200 },
 				);
 				return {
-					mistakes: attempts
+					mistakes: evidenceAttempts(attempts)
 						.slice(-5)
 						.map((a) => ({ prompt: a.prompt, response: a.response.slice(0, 32), correctAnswer: a.expected })),
 				};

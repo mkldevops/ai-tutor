@@ -1,4 +1,5 @@
 import { getObjective } from "#/curriculum/england-nc";
+import { hasGenerator } from "#/curriculum/generators";
 import { PROGRAMME_BY_YEAR, programmeSteps } from "#/curriculum/programme";
 import { type CompetencyStatus, type NovaMode, novaModeOf, type Subject } from "#/domain/types";
 import { bestStreakOn } from "#/learning-engine/focus-streak";
@@ -13,9 +14,11 @@ import {
 	todaysMission,
 } from "#/learning-engine/mission";
 import { type ProgrammePosition, programmePosition, type StepState } from "#/learning-engine/programme";
+import { sprintSteps } from "#/learning-engine/sprint";
 import { type TimeBox, timeBox, utcDay } from "#/learning-engine/time-box";
 import { LESSON_EXPIRY_DAYS } from "../config";
 import type { AttemptRecord, DataStore, LearningSessionRecord, StudentRecord } from "../store/types";
+import { latestEvidence } from "./evidence";
 import { type Actor, requireStudent } from "./family";
 import { programmeSettingsOf } from "./programme-settings";
 
@@ -57,6 +60,7 @@ export type MissionResponse = Mission & {
 	nextRecall: NextRecall | null;
 	novaMode: NovaMode;
 	bestStreakToday: number;
+	sprint: { ready: boolean; best: number };
 };
 
 export function isExpiredSession(session: Pick<LearningSessionRecord, "createdAt" | "completedAt">, now: Date) {
@@ -100,7 +104,7 @@ export function missionEvents(sessions: readonly ActivitySession[], attempts: re
 export async function missionActivity(store: DataStore, studentId: string) {
 	const [sessions, attempts] = await Promise.all([
 		store.learning_sessions.listLatest({ studentId }, ACTIVITY_SESSION_WINDOW),
-		store.assessment_attempts.listLatest({ studentId }, ACTIVITY_ATTEMPT_WINDOW),
+		latestEvidence(store, { studentId }, ACTIVITY_ATTEMPT_WINDOW),
 	]);
 	return {
 		sessions: sessions.rows,
@@ -245,6 +249,10 @@ export async function getMission(deps: Deps, actor: Actor, studentId: string): P
 		nextRecall: nextRecall(ctx.pendingReviews, ctx.inProgramme, statuses, now, box.spent),
 		novaMode: novaModeOf(student.preferences),
 		bestStreakToday: bestStreakOn(activity.attempts, now),
+		sprint: {
+			ready: sprintSteps(position.steps, statuses, hasGenerator).length > 0,
+			best: student.preferences?.sprintBest ?? 0,
+		},
 	};
 	if (!isActiveMission(mission)) return { ...mission, objective: null, ...extras };
 	const o = getObjective(mission.objectiveCode);

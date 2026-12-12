@@ -32,10 +32,12 @@ import {
 import { isActiveMission, type Mission } from "#/learning-engine/mission";
 import { countFailedAssessments } from "#/learning-engine/programme";
 import { nextReviewDate } from "#/learning-engine/scheduling";
+import { evidenceAttempts } from "#/learning-engine/sprint";
 import { spentBeforeLastEvent, timeBox } from "#/learning-engine/time-box";
 import type { CompetencyRecord, DataStore, LearningSessionRecord } from "../store/types";
 import { takeTestSeed } from "../test-seed";
 import { AppError, notFound } from "./errors";
+import { latestEvidence } from "./evidence";
 import { type Actor, audit, requireStudent } from "./family";
 import { objectiveHistory } from "./history";
 import { isExpiredSession, isReachedStep, missionActivity, missionFor, missionTimeBox } from "./mission";
@@ -238,7 +240,10 @@ export async function failedAssessmentsOn(
 		store.assessment_attempts.listAll({ ...scope, objectiveCode }),
 	]);
 	const completed = new Set(sessions.filter((s) => s.completedAt !== null).map((s) => s.id));
-	return countFailedAssessments(summariseSessions(attempts.filter((a) => completed.has(a.sessionId))), policy);
+	return countFailedAssessments(
+		summariseSessions(evidenceAttempts(attempts).filter((a) => completed.has(a.sessionId))),
+		policy,
+	);
 }
 
 export async function getSession(deps: Deps, actor: Actor, sessionId: string) {
@@ -341,7 +346,7 @@ export async function recomputeCompetency(
 	const { store } = deps;
 	const attempts = await store.assessment_attempts.listAll({ studentId, objectiveCode });
 	const decision = evaluateMastery(
-		attempts.map((a) => ({
+		evidenceAttempts(attempts).map((a) => ({
 			sessionId: a.sessionId,
 			mode: a.mode,
 			itemType: a.itemType,
@@ -476,16 +481,18 @@ export async function getStudentProgress(deps: Deps, actor: Actor, studentId: st
 	const student = await requireStudent(store, actor, studentId);
 	const now = deps.now?.() ?? new Date();
 	const objectives = allowedObjectives(student.yearGroup).flatMap((code) => getObjective(code) ?? []);
-	const [competencies, schedules, sessions, openSessions, events, attempts] = await Promise.all([
+	const [competencies, schedules, sessions, openSessions, events, evidence] = await Promise.all([
 		store.student_competencies.list({ studentId }),
 		store.revision_schedules.list({ studentId, status: "pending" }),
 		store.learning_sessions.list({ studentId }, { latest: true }),
 		store.learning_sessions.list({ studentId, completedAt: null }, { latest: true }),
 		store.mastery_events.list({ studentId }, { latest: true }),
-		store.assessment_attempts.list({ studentId }, { limit: ATTEMPT_WINDOW, latest: true }),
+		latestEvidence(store, { studentId }, ATTEMPT_WINDOW),
 	]);
+	const attempts = evidence.rows;
+	const { sprint: _run, ...preferences } = student.preferences ?? {};
 	return {
-		student,
+		student: { ...student, preferences },
 		objectives: objectives.map((o) => {
 			const comp = competencies.find((c) => c.objectiveCode === o.code) ?? null;
 			const review = schedules.find((s) => s.objectiveCode === o.code) ?? null;
@@ -533,7 +540,7 @@ export async function getStudentProgress(deps: Deps, actor: Actor, studentId: st
 				createdAt: s.createdAt,
 			})),
 		outcomes: learningOutcomes(
-			attempts.length < ATTEMPT_WINDOW
+			!evidence.truncated
 				? sessions
 				: sessions.filter((s) => Date.parse(s.createdAt) >= Date.parse(attempts[0]?.createdAt ?? "")),
 			attempts,

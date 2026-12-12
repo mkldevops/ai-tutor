@@ -1,6 +1,7 @@
 import type { CompetencyStatus } from "#/domain/types";
 import { WALL_TIME_FACTOR } from "#/learning-engine/time-box";
 import type { FocusDay, MissionMoveView, MissionResponse, NextRecall } from "#/server/services/mission";
+import { SprintButton } from "./bonus-sprint";
 import { Nova } from "./nova";
 import { formatDate, formatWeekday } from "./status";
 
@@ -125,7 +126,17 @@ export function RecallCard({ recall }: { recall: NextRecall }) {
 	);
 }
 
-export function MissionLanding({ mission, name }: { mission: MissionResponse; name: string }) {
+export function MissionLanding({
+	mission,
+	name,
+	sprintPending = false,
+	onSprint,
+}: {
+	mission: MissionResponse;
+	name: string;
+	sprintPending?: boolean;
+	onSprint?: () => void;
+}) {
 	const { timeBox, today, nextRecall, focusDays } = mission;
 	const focus = focusCount(focusDays);
 	return (
@@ -184,6 +195,7 @@ export function MissionLanding({ mission, name }: { mission: MissionResponse; na
 				</div>
 			)}
 			{nextRecall && <RecallCard recall={nextRecall} />}
+			{mission.sprint.ready && onSprint && <SprintButton pending={sprintPending} onStart={onSprint} />}
 			<FocusWeek days={focusDays} />
 		</section>
 	);
