@@ -168,9 +168,12 @@ export function lessonContext(session: LearningSessionRecord, extras: LessonCont
 			}`,
 			"When the child seems to disagree, first check whether they mean the question just before or the current one. Say which question you are talking about; do not tell them they are wrong about the other one.",
 		);
-		if (!previous.correct && keptRoundingTail(previous)) {
+		const keptTail = previous.correct ? null : keptRoundingTail(previous);
+		if (keptTail) {
 			lines.push(
-				"In that answer the child kept every digit after the rounding place. Focus on turning those digits into zeros; keep the higher digits as they are.",
+				keptTail.higherRight
+					? "In that answer the child rounded the right digit but kept every digit after it. Focus on turning those digits into zeros; keep the higher digits as they are."
+					: "In that answer the child left the number unrounded. First help them decide whether the rounding digit stays or goes up, then turn every digit after it into zeros.",
 			);
 		}
 	}

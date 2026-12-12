@@ -598,9 +598,25 @@ describe("tutor chat", () => {
 			});
 			const seen: { context?: string } = {};
 			await chat(sessionId, "help", ["Which digits come after the hundreds?"], seen);
-			expect(seen.context).toContain("kept every digit after the rounding place");
+			expect(seen.context).toContain("rounded the right digit but kept every digit after it");
 			expect(seen.context).toContain("Focus on turning those digits into zeros");
 			expect(seen.context).not.toMatch(/934,?600/);
+		});
+
+		it("asks Nova to check the rounding digit first when the child left the number unrounded", async () => {
+			const sessionId = await lessonAt("guided");
+			await recordAttempt(sessionId, {
+				objectiveCode: "MA-Y5-PV-ROUND",
+				prompt: "Round 39,953 to the nearest 100.",
+				expected: "40,000",
+				response: "39,953",
+			});
+			await setCurrentItem(sessionId, { prompt: "Round 60,806 to the nearest 10", answer: "60,810" });
+			const seen: { context?: string } = {};
+			await chat(sessionId, "help", ["Look at the tens."], seen);
+			expect(seen.context).toContain("left the number unrounded");
+			expect(seen.context).toContain("whether the rounding digit stays or goes up");
+			expect(seen.context).not.toContain("keep the higher digits as they are");
 		});
 
 		it.each([
@@ -612,7 +628,7 @@ describe("tutor chat", () => {
 			await setCurrentItem(sessionId, { prompt: "Round 60,806 to the nearest 10", answer: "60,810" });
 			const seen: { context?: string } = {};
 			await chat(sessionId, "help", ["Look at the ones."], seen);
-			expect(seen.context).not.toContain("kept every digit");
+			expect(seen.context).not.toMatch(/kept every digit|left the number unrounded/);
 		});
 
 		it("never hands Nova the current answer through the question just before (A)", async () => {
