@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { leaksAnswer } from "#/ai/reply-guard";
 import { createTutorStreamer } from "#/ai/tutor-agent";
+import type { Item } from "#/domain/types";
 import { currentItem } from "#/learning-engine/lesson";
 import { loadConfig } from "../config";
 import { resetRateLimits } from "../rate-limit";
@@ -11,6 +12,7 @@ import { type Actor, createFamilyForUser, createStudent, exportStudentData } fro
 import { answerSession, continueSession, startSession } from "./learning";
 import { placeAt } from "./programme-fixtures";
 import {
+	ANSWER_BOX_TEXT,
 	type ChatTurn,
 	CUT_TEXT,
 	FAILED_TEXT,
@@ -525,6 +527,116 @@ describe("tutor chat", () => {
 			);
 			expect(events.map((e) => e.text).join("")).toContain("Look closely.");
 			expect(events.at(-1)).toMatchObject({ type: "stopped", reason: "answer_leak" });
+		});
+	});
+
+	describe("reliability on real sessions", () => {
+		async function setCurrentItem(sessionId: string, over: Pick<Item, "prompt" | "answer"> & Partial<Item>) {
+			const session = await store.learning_sessions.get(sessionId);
+			const state = structuredClone(session!.state);
+			const { choices: _choices, ...item } = state.items[state.index]!;
+			state.items[state.index] = { ...item, type: "numeric", ...over };
+			await store.learning_sessions.update(sessionId, { state });
+		}
+
+		async function recordAttempt(sessionId: string, attempt: { prompt: string; expected: string; response: string }) {
+			const session = await store.learning_sessions.get(sessionId);
+			await store.assessment_attempts.create({
+				familyId: session!.familyId,
+				studentId: session!.studentId,
+				objectiveCode: session!.objectiveCode,
+				sessionId,
+				mode: "guided",
+				itemType: "numeric",
+				correct: attempt.response === attempt.expected,
+				hintsUsed: 0,
+				...attempt,
+			});
+		}
+
+		async function chat(sessionId: string, message: string, parts: string[], seen: { context?: string } = {}) {
+			const model = vi.fn(fakeStreamer(parts, seen));
+			const events = await drain(
+				await startTutorChat(deps({ createStreamer: () => model }), alice, { sessionId, message }),
+			);
+			return { events, model, text: events.map((e) => e.text).join("") };
+		}
+
+		it("tells Nova about the question just before so it can tell which one the child means (A)", async () => {
+			const sessionId = await lessonAt("guided");
+			await recordAttempt(sessionId, {
+				prompt: "Round 61,367 to the nearest 100",
+				expected: "61,400",
+				response: "400",
+			});
+			await setCurrentItem(sessionId, { prompt: "Round 60,806 to the nearest 10", answer: "60,810" });
+			const seen: { context?: string } = {};
+			await chat(sessionId, "but it said round the 100", ["Which question do you mean?"], seen);
+			expect(seen.context).toContain('The question just before, already answered in this lesson, was "Round 61,367');
+			expect(seen.context).toContain('The child answered "400", which was incorrect.');
+			expect(seen.context).toContain('Its expected answer was "61,400".');
+			expect(seen.context).toContain("check whether they mean the question just before or the current one");
+			expect(seen.context).toContain('practice question: "Round 60,806 to the nearest 10"');
+			expect(seen.context).not.toContain("60,810");
+		});
+
+		it("never hands Nova the current answer through the question just before (A)", async () => {
+			const sessionId = await lessonAt("guided");
+			await recordAttempt(sessionId, { prompt: "7.2 × ☐ = 7,200", expected: "1,000", response: "100" });
+			await setCurrentItem(sessionId, { prompt: "45 × ☐ = 45,000", answer: "1,000" });
+			const seen: { context?: string } = {};
+			await chat(sessionId, "help", ["Count the places."], seen);
+			expect(seen.context).toContain('was "7.2 × ☐ = 7,200"');
+			expect(seen.context).not.toContain("expected answer");
+		});
+
+		it("states the operation and stops a reply that flips 72 × 1,000 into a division (B)", async () => {
+			const sessionId = await lessonAt("guided");
+			await setCurrentItem(sessionId, { prompt: "72 × 1,000 = ?", answer: "72,000" });
+			const seen: { context?: string } = {};
+			const { events, text } = await chat(
+				sessionId,
+				"what do I do",
+				["Good question. ", "The question is dividing by 1000. ", "So 72 becomes 0.072."],
+				seen,
+			);
+			expect(seen.context).toContain("It is a multiplication (×), not a division");
+			expect(text).toContain("Good question.");
+			expect(text).not.toContain("dividing");
+			expect(text).not.toContain("0.072");
+			expect(events.at(-1)).toMatchObject({ type: "stopped", reason: "operation" });
+			const [log] = await store.audit_logs.list({ action: "tutor.chat" });
+			expect(log?.detail).toMatchObject({ outcome: "operation" });
+		});
+
+		it("confirms an answer the child typed in chat and points to the answer box (C)", async () => {
+			const sessionId = await lessonAt("guided");
+			await setCurrentItem(sessionId, { prompt: "9.5 × 10 = ?", answer: "95" });
+			for (const message of ["so 95", "95"]) {
+				const { text, model } = await chat(sessionId, message, ["Must not be called."]);
+				expect(text).toBe(ANSWER_BOX_TEXT);
+				expect(model).not.toHaveBeenCalled();
+			}
+			const logs = await store.audit_logs.list({ action: "tutor.chat" });
+			expect(logs.map((l) => l.detail)).toMatchObject([{ outcome: "answer_in_chat" }, { outcome: "answer_in_chat" }]);
+		});
+
+		it("does not confirm one answer among several guesses (C)", async () => {
+			const sessionId = await lessonAt("guided");
+			await setCurrentItem(sessionId, { prompt: "9.5 × 10 = ?", answer: "95" });
+			const { events, model } = await chat(sessionId, "is it 90, 95 or 100?", ["Let's check. ", "It is 95."]);
+			expect(model).toHaveBeenCalledOnce();
+			expect(events.at(-1)).toMatchObject({ type: "stopped", reason: "answer_leak" });
+		});
+
+		it("asks Nova to switch mode when the child repeats the same quick reply (D)", async () => {
+			const sessionId = await lessonAt("guided");
+			const first: { context?: string } = {};
+			await chat(sessionId, "Use a smaller example", ["Try 3 × 10."], first);
+			expect(first.context).not.toContain("again");
+			const second: { context?: string } = {};
+			await chat(sessionId, "Use a smaller example", ["Let's use the columns."], second);
+			expect(second.context).toContain('The child has asked "Use a smaller example" again');
 		});
 	});
 

@@ -45,3 +45,34 @@ export function findArithmeticErrors(text: string): ArithmeticError[] {
 	}
 	return errors;
 }
+
+export type Operation = {
+	op: "×" | "÷";
+	left: number;
+	right: number | null;
+	result: number;
+	leftText: string;
+	rightText: string | null;
+};
+
+const OPERATION = new RegExp(String.raw`^\s*(${NUM})\s*([×÷*]|\bx\b)\s*(?:(${NUM})\s*=\s*\?|☐\s*=\s*(${NUM}))\s*$`);
+
+export function parseOperation(prompt: string): Operation | null {
+	const m = prompt.match(OPERATION);
+	if (!m) return null;
+	const op = m[2] === "÷" ? "÷" : "×";
+	const left = toNumber(m[1] as string);
+	if (m[3] !== undefined) {
+		const right = toNumber(m[3]);
+		if (op === "÷" && right === 0) return null;
+		return {
+			op,
+			left,
+			right,
+			result: op === "×" ? left * right : left / right,
+			leftText: m[1] as string,
+			rightText: m[3],
+		};
+	}
+	return { op, left, right: null, result: toNumber(m[4] as string), leftText: m[1] as string, rightText: null };
+}
