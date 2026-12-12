@@ -97,6 +97,14 @@ describe("evaluateMastery", () => {
 		expect(d.status).toBe("emerging");
 	});
 
+	it("counts the digit slide as its own question type for breadth, never alone", () => {
+		const slidesOnly = session("s1", "independent", ALL(6), D1, { types: ["digit_slide"] });
+		expect(evaluateMastery(slidesOnly).status).toBe("developing");
+		const mixed = session("s1", "independent", ALL(6), D1, { types: ["digit_slide", "numeric"] });
+		expect(evaluateMastery(mixed).sessions[0]?.itemTypes).toBe(2);
+		expect(evaluateMastery(mixed).status).toBe("secure");
+	});
+
 	it("respects configurable thresholds", () => {
 		const attempts = session("s1", "independent", [true, true, true, false, false], D1);
 		expect(evaluateMastery(attempts).status).toBe("developing");

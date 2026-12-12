@@ -1,5 +1,6 @@
 import type { Item, ItemType } from "#/domain/types";
 
+import { fitsGrid, SLIDE_HIGHEST_PLACE, SLIDE_LOWEST_PLACE, type SlideDigits, slideValue } from "./digit-slide";
 import { ENGLISH_GENERATORS } from "./english-generators";
 import { MATHS_KS2_GENERATORS } from "./maths-generators";
 import { choicesFor, formatNumber } from "./number-format";
@@ -104,7 +105,7 @@ const y4Div: Generator = ({ rng, difficulty, type, id }) => {
 	return {
 		id,
 		objectiveCode: "MA-Y4-FR-DIV10-100",
-		type: type === "multiple_choice" ? "multiple_choice" : "numeric",
+		type: type === "multiple_choice" || type === "digit_slide" ? type : "numeric",
 		difficulty,
 		prompt,
 		...(type === "multiple_choice" ? { choices: choicesFor(rng, result, [n / (d * 10), (n * 10) / d, n * d]) } : {}),
@@ -114,7 +115,43 @@ const y4Div: Generator = ({ rng, difficulty, type, id }) => {
 	};
 };
 
-const y5Powers: Generator = ({ rng, difficulty, type, id }) => {
+function slideOperands(rng: Rng, difficulty: 1 | 2 | 3) {
+	const places = pick(rng, difficulty === 1 ? [1, 2] : [1, 2, 3]);
+	const multiply = rng() < 0.55;
+	const shift = multiply ? places : -places;
+	for (let length = difficulty === 1 ? 2 : difficulty === 2 ? 3 : pick(rng, [3, 4]); length > 0; length--) {
+		const minLow = Math.max(SLIDE_LOWEST_PLACE, SLIDE_LOWEST_PLACE - shift, difficulty === 1 ? 0 : SLIDE_LOWEST_PLACE);
+		const maxLow = Math.min(SLIDE_HIGHEST_PLACE, SLIDE_HIGHEST_PLACE - shift) - (length - 1);
+		if (minLow > maxLow) continue;
+		const digits = Array.from({ length }, (_, i) => (i === 0 || i === length - 1 ? int(rng, 1, 9) : int(rng, 0, 9)));
+		const start: SlideDigits = { digits: digits.join(""), low: int(rng, minLow, maxLow) };
+		if (fitsGrid(start) && fitsGrid(start, shift)) return { start, places, multiply, shift };
+	}
+	throw new Error("No digit slide fits the grid");
+}
+
+const y5Slide: Generator = ({ rng, difficulty, id }) => {
+	const { start, places, multiply, shift } = slideOperands(rng, difficulty);
+	const factor = formatNumber(10 ** places);
+	const nStr = slideValue(start, 0);
+	const rStr = slideValue(start, shift);
+	const op = multiply ? "×" : "÷";
+	const moves = `${places} place${places > 1 ? "s" : ""}`;
+	return {
+		id,
+		objectiveCode: "MA-Y5-MD-POWERS10",
+		type: "digit_slide",
+		difficulty,
+		prompt: `${nStr} ${op} ${factor} = ?`,
+		answer: rStr,
+		hint: `${multiply ? "Multiplying" : "Dividing"} by ${factor} moves every digit ${moves} to the ${multiply ? "left" : "right"}.`,
+		workedSolution: `${nStr} ${op} ${factor} = ${rStr}. The digits move ${moves}; the decimal point stays still.`,
+	};
+};
+
+const y5Powers: Generator = (args) => {
+	if (args.type === "digit_slide") return y5Slide(args);
+	const { rng, difficulty, type, id } = args;
 	const factor = pick(rng, difficulty === 1 ? [10, 100] : [10, 100, 1000]);
 	const places = Math.log10(factor);
 	const multiply = rng() < 0.55;
@@ -396,10 +433,10 @@ const GENERATORS: Record<string, { gen: Generator; types: ItemType[] }> = {
 		gen: y3Tables,
 		types: ["numeric", "multiple_choice", "missing_number", "word_problem"],
 	},
-	"MA-Y4-FR-DIV10-100": { gen: y4Div, types: ["numeric", "multiple_choice"] },
+	"MA-Y4-FR-DIV10-100": { gen: y4Div, types: ["numeric", "multiple_choice", "digit_slide"] },
 	"MA-Y5-MD-POWERS10": {
 		gen: y5Powers,
-		types: ["numeric", "multiple_choice", "missing_number", "word_problem"],
+		types: ["numeric", "multiple_choice", "missing_number", "word_problem", "digit_slide"],
 	},
 	"MA-Y5-PV-ROUND": { gen: y5Round, types: ["numeric", "multiple_choice", "word_problem"] },
 	"MA-Y5-MD-FACTORS": {

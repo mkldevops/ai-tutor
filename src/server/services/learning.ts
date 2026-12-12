@@ -34,6 +34,7 @@ import { countFailedAssessments } from "#/learning-engine/programme";
 import { nextReviewDate } from "#/learning-engine/scheduling";
 import { spentBeforeLastEvent, timeBox } from "#/learning-engine/time-box";
 import type { CompetencyRecord, DataStore, LearningSessionRecord } from "../store/types";
+import { takeTestSeed } from "../test-seed";
 import { AppError, notFound } from "./errors";
 import { type Actor, audit, requireStudent } from "./family";
 import { objectiveHistory } from "./history";
@@ -208,7 +209,7 @@ export async function startSession(
 		kind: input.kind,
 		objectiveCode: input.objectiveCode,
 		prerequisiteCodes,
-		seed: randomUUID(),
+		seed: takeTestSeed() ?? randomUUID(),
 		...(reteach ? { reteachPrerequisites: prerequisiteCodes } : {}),
 	});
 	const session = await store.learning_sessions.create({

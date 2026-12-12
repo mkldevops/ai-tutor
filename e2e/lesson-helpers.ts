@@ -21,8 +21,28 @@ export async function addLearner(page: Page, name: string, year: "3" | "5") {
 	await expect(page.getByRole("link", { name: `Open ${name}` })).toBeVisible();
 }
 
+/** Solves a digit slide with the arrow keys on the focused grid; a wrong answer slides the other way. */
+export async function slideDigits(page: Page, prompt: string, wrong = false) {
+	const m = prompt.match(/ ([×÷]) ([\d,]+) = \?$/);
+	expect(m, `slide prompt ${prompt}`).not.toBeNull();
+	const places = (m?.[2] ?? "").replace(/,/g, "").length - 1;
+	const left = (m?.[1] === "×") !== wrong;
+	const grid = page.getByTestId("digit-slide-grid");
+	await expect(grid).toBeFocused();
+	for (let i = 0; i < (wrong ? 1 : places); i++) await page.keyboard.press(left ? "ArrowLeft" : "ArrowRight");
+	if (!wrong) await expect(page.getByTestId("slide-value")).toHaveText(solveFormatted(prompt));
+	await page.keyboard.press("Enter");
+}
+
+const solveFormatted = (prompt: string) => {
+	const [whole, frac] = solve(prompt).split(".");
+	const grouped = (whole ?? "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+	return frac ? `${grouped}.${frac}` : grouped;
+};
+
 export async function answerCurrent(page: Page, wrong = false) {
 	const prompt = ((await page.getByTestId("prompt").getAttribute("data-prompt")) ?? "").trim();
+	if ((await page.getByTestId("digit-slide").count()) > 0) return slideDigits(page, prompt, wrong);
 	const choices = page.getByTestId("question").getByTestId("choice");
 	const texts = (await choices.allInnerTexts()).map((t) => t.trim());
 	const english = solveEnglish(prompt, texts);

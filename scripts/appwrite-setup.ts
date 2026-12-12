@@ -1,7 +1,7 @@
 import { Client, Storage, TablesDB, TablesDBIndexType } from "node-appwrite";
 import { ENGLAND_NC, OBJECTIVES, PREREQUISITES } from "../src/curriculum/england-nc.ts";
 
-const ITEM_TYPES = ["numeric", "multiple_choice", "missing_number", "word_problem", "written"];
+const ITEM_TYPES = ["numeric", "multiple_choice", "missing_number", "word_problem", "written", "digit_slide"];
 
 type Column =
 	| { kind: "string"; key: string; size: number; required?: boolean }

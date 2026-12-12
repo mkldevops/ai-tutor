@@ -146,6 +146,10 @@ function mixedSet(state: LessonState, count: number, difficulty: 1 | 2 | 3): Ite
 	);
 }
 
+/** Guided practice opens on the digit slide where the objective has one, so the movement is seen before typed answers. */
+const guidedOpening = (objectiveCode: string): ItemType | undefined =>
+	supportedTypes(objectiveCode).includes("digit_slide") ? "digit_slide" : undefined;
+
 const initialPhase = (kind: SessionKind): LessonPhase =>
 	kind === "review" ? "review" : kind === "extra" ? "guided" : "diagnostic";
 
@@ -179,7 +183,7 @@ export function startLesson(args: {
 	}
 	if (args.kind === "extra") {
 		state.prerequisiteCodes = [];
-		state.items = [nextItem(state, state.objectiveCode, state.difficulty)];
+		state.items = [nextItem(state, state.objectiveCode, state.difficulty, guidedOpening(state.objectiveCode))];
 		return state;
 	}
 	const items: Item[] = [];
@@ -248,7 +252,11 @@ export function continueToPractice(state: LessonState): LessonState {
 	if (state.phase !== "instruction") throw new LessonError("Not in instruction phase.");
 	const next: LessonState = { ...state, phase: "guided", index: 0, items: [], hintsShown: 0 };
 	const reteach = next.reteachPrerequisites?.[0];
-	next.items = [reteach ? nextItem(next, reteach, 1) : nextItem(next, next.objectiveCode, next.difficulty)];
+	next.items = [
+		reteach
+			? nextItem(next, reteach, 1, guidedOpening(reteach))
+			: nextItem(next, next.objectiveCode, next.difficulty, guidedOpening(next.objectiveCode)),
+	];
 	return next;
 }
 

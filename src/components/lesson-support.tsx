@@ -12,6 +12,7 @@ export const PHASE_SUPPORT: Record<Exclude<LessonPhase, "complete">, string> = {
 export function answerFormat(item: Pick<PublicItem, "type" | "choices">): string {
 	if (item.choices) return "Choose one answer.";
 	if (item.type === "written") return "Write the whole answer, then press Check.";
+	if (item.type === "digit_slide") return "Slide the digits, then press Check. The decimal point never moves.";
 	if (item.type === "missing_number") return "Write just the missing number, then press Check.";
 	return "Write the number answer, then press Check.";
 }
