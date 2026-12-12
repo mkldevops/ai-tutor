@@ -33,7 +33,7 @@ export function buildPrintableItems(input: {
 	seed: string;
 }): PrintableItem[] {
 	const rng = createRng(hashSeed(`${input.seed}:${input.objectiveCode}:${input.difficulty}`));
-	const types = supportedTypes(input.objectiveCode);
+	const types = supportedTypes(input.objectiveCode).filter((t) => t !== "digit_slide");
 	const items: Item[] = [];
 	const seen = new Set<string>();
 	for (let attempt = 0; items.length < input.count && attempt < input.count * 20; attempt++) {

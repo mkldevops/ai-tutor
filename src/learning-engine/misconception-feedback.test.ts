@@ -150,3 +150,40 @@ describe("guided misconception feedback through answer submission", () => {
 		expect(result.entry.correct).toBe(false);
 	});
 });
+
+describe("digit slide feedback", () => {
+	const slide = (prompt: string, expected: string, equation: string): Item => ({
+		...powers(prompt, expected, equation),
+		type: "digit_slide",
+	});
+	const times10 = slide(
+		"82.3 × 10 = ?",
+		"823",
+		"82.3 × 10 = 823. The digits move 1 place; the decimal point stays still.",
+	);
+	const div100 = slide(
+		"85 ÷ 100 = ?",
+		"0.85",
+		"85 ÷ 100 = 0.85. The digits move 2 places; the decimal point stays still.",
+	);
+
+	it.each([
+		[times10, "8.23", "The number got smaller. × 10 makes it bigger: slide the digits left."],
+		[times10, "82.3", "Nothing has moved yet. × 10 moves every digit one column left."],
+		[times10, "8,230", "Too far: 2 columns left is × 100. × 10 moves every digit one column left."],
+		[div100, "8,500", "The number got bigger. ÷ 100 makes it smaller: slide the digits right."],
+		[div100, "8.5", "Not far enough: one column right is ÷ 10. ÷ 100 moves every digit 2 columns right."],
+		[div100, "0.085", "Too far: 3 columns right is ÷ 1,000. ÷ 100 moves every digit 2 columns right."],
+	])("%#: names the slide error for %s", (item, response, message) => {
+		const result = answer(item, response);
+		expect(result.entry).toMatchObject({ correct: false, itemType: "digit_slide" });
+		expect(result.feedback?.message).toBe(message);
+		expect(result.feedback?.workedSolution).toContain("the decimal point stays fixed");
+		expect(result.feedback?.correctAnswer).toBe(item.answer);
+	});
+
+	it("grades the slid number and falls back for a response that is not the same digits", () => {
+		expect(answer(times10, "823").feedback?.correct).toBe(true);
+		expect(answer(times10, "824").feedback?.message).toBe("Not quite. Let's look at it together.");
+	});
+});

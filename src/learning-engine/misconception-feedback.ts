@@ -42,6 +42,31 @@ export function keptRoundingTail(attempt: {
 	return { value, unit, given, expected, higherRight };
 }
 
+const columns = (n: number) => (n === 1 ? "one column" : `${n} columns`);
+
+/** How many columns the digits moved from `value` to `given` (positive = left), or null if they are not the same digits. */
+export function slideShift(value: number, given: number): number | null {
+	if (value <= 0 || given <= 0) return null;
+	const shift = Math.round(Math.log10(given / value));
+	return Math.abs(value * 10 ** shift - given) < 1e-9 * Math.max(1, given) ? shift : null;
+}
+
+/** Digit slide answers are always the start digits moved whole columns, so the error is a count or a direction. */
+export function slideMessage(value: number, given: number, multiply: boolean, places: number): string | null {
+	const shift = slideShift(value, given);
+	if (shift === null) return null;
+	const op = multiply ? "×" : "÷";
+	const factor = formatNumber(10 ** places);
+	const direction = multiply ? "left" : "right";
+	const rule = `${op} ${factor} moves every digit ${columns(places)} ${direction}.`;
+	if (shift === 0) return `Nothing has moved yet. ${rule}`;
+	const moved = Math.abs(shift);
+	if (shift > 0 !== multiply)
+		return `The number got ${multiply ? "smaller" : "bigger"}. ${op} ${factor} makes it ${multiply ? "bigger" : "smaller"}: slide the digits ${direction}.`;
+	const actual = `${columns(moved)} ${direction} is ${op} ${formatNumber(10 ** moved)}`;
+	return moved > places ? `Too far: ${actual}. ${rule}` : `Not far enough: ${actual}. ${rule}`;
+}
+
 /** Only used after a marked guided answer. These are observations, not diagnoses. */
 export function misconceptionFeedback(item: Item, response: string): Support | null {
 	const expected = normaliseNumeric(item.answer);
@@ -88,6 +113,11 @@ export function misconceptionFeedback(item: Item, response: string): Support | n
 	const places = Math.log10(factor);
 	const direction = multiply ? "left" : "right";
 	const count = `${places === 1 ? "one place" : `${places} places`} to the ${direction}`;
+	if (item.type === "digit_slide") {
+		const workedSolution = `Start with ${formatNumber(value)}. Move every digit ${count}; the decimal point stays fixed. ${formatNumber(value)} ${equation[2]} ${formatNumber(factor)} = ${formatNumber(expected)}.`;
+		const message = given === null ? null : slideMessage(value, given, multiply, places);
+		return message ? { message, workedSolution } : null;
+	}
 	const missingPoint =
 		given !== null && expected > 0 && expected < 1 && given === Number(String(expected).replace(".", ""));
 	const wrongDirection = given !== null && (multiply ? given < value : given > value);

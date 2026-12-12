@@ -3,6 +3,7 @@ import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { AnswerFeedback, AnswerSaved } from "#/components/answer-feedback";
 import { ConceptMotion } from "#/components/concept-motion";
 import { ConfidenceScale } from "#/components/confidence-scale";
+import { DigitSlide } from "#/components/digit-slide";
 import { ExplanationStepper } from "#/components/explanation-stepper";
 import { FlightPlan } from "#/components/flight-plan";
 import { ErrorBox, useAction } from "#/components/form";
@@ -56,6 +57,7 @@ function LessonPage() {
 	const novaPanelId = useId();
 	const inputRef = useRef<HTMLInputElement>(null);
 	const choicesRef = useRef<HTMLFieldSetElement>(null);
+	const slideRef = useRef<HTMLFieldSetElement>(null);
 	const { view } = session;
 	const { confidence } = session;
 	const quiet = session.novaMode === "quiet";
@@ -90,6 +92,7 @@ function LessonPage() {
 	useEffect(() => {
 		if (!view.item || gate || saved) return;
 		if (choicesRef.current) choicesRef.current.querySelector("button")?.focus();
+		else if (slideRef.current) slideRef.current.focus();
 		else inputRef.current?.focus();
 	}, [view.item, gate, saved]);
 	useEffect(() => {
@@ -332,6 +335,14 @@ function LessonPage() {
 									</button>
 								))}
 							</fieldset>
+						) : view.item.type === "digit_slide" ? (
+							<DigitSlide
+								key={spokenKey}
+								prompt={view.item.prompt}
+								disabled={act.pending}
+								gridRef={slideRef}
+								onCheck={submit}
+							/>
 						) : (
 							<form
 								className="flex gap-2"
@@ -364,7 +375,7 @@ function LessonPage() {
 								speaker={speaker}
 								listener={listener}
 								heard={heard}
-								typed={!view.item.choices}
+								typed={!view.item.choices && view.item.type !== "digit_slide"}
 							/>
 						)}
 						{view.canHint && (
