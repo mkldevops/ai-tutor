@@ -216,3 +216,43 @@ describe("English lesson", () => {
 		});
 	}
 });
+
+describe("thin delayed review on EN-Y5-SP-VERB-PREFIXES", () => {
+	const find = (type: ItemType, answer: string): Item => {
+		for (let seed = 0; seed < 5000; seed++) {
+			const item = generateItem("EN-Y5-SP-VERB-PREFIXES", { rng: createRng(seed), difficulty: 2, type, id: "x" });
+			if (item.answer === answer) return item;
+		}
+		throw new Error(`no ${type} item for ${answer}`);
+	};
+
+	it("does not master on a review where the same word comes back through two question templates", () => {
+		const decodeMc = find("multiple_choice", "decode");
+		const decodeWritten = find("written", "decode");
+		const other = find("written", "defrost");
+		const at = (day: string) => `2026-12-${day}T10:00:00.000Z`;
+		const independent = ["decode", "dislike", "defrost", "disallow", "dethrone", "disconnect"].map((word, i) => ({
+			sessionId: "s1",
+			mode: "independent" as const,
+			itemType: (i % 2 ? "written" : "multiple_choice") as ItemType,
+			correct: true,
+			hintsUsed: 0,
+			createdAt: at("01"),
+			prompt: `Which word means ${word}?`,
+			expected: word,
+		}));
+		const review = [decodeMc, decodeWritten, decodeMc, other].map((item) => ({
+			sessionId: "s2",
+			mode: "review" as const,
+			itemType: item.type,
+			correct: true,
+			hintsUsed: 0,
+			createdAt: at("10"),
+			prompt: item.prompt,
+			expected: item.answer,
+		}));
+		const d = evaluateMastery([...independent, ...review]);
+		expect(d.status).toBe("secure");
+		expect(d.reviews.at(-1)?.result).toBe("too_thin");
+	});
+});

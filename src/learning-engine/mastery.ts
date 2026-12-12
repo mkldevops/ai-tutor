@@ -67,7 +67,15 @@ const DAY_MS = 86_400_000;
 
 const squash = (text: string) => text.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
 
-export const questionKey = (prompt: string, expected = "") => `${squash(prompt)}\u0000${squash(expected)}`;
+export const answerKey = (expected: string) => squash(expected);
+
+export const questionKey = (prompt: string, expected = "") => `${squash(prompt)}\u0000${answerKey(expected)}`;
+
+function distinctQuestions(group: readonly EvidenceAttempt[]): number {
+	const questions = new Set(group.map((a) => questionKey(a.prompt, a.expected))).size;
+	if (group.some((a) => a.expected === undefined)) return questions;
+	return Math.min(questions, new Set(group.map((a) => answerKey(a.expected ?? ""))).size);
+}
 
 export function summariseSessions(attempts: EvidenceAttempt[]): SessionSummary[] {
 	const groups = new Map<string, EvidenceAttempt[]>();
@@ -86,7 +94,7 @@ export function summariseSessions(attempts: EvidenceAttempt[]): SessionSummary[]
 				correct,
 				accuracy: correct / group.length,
 				itemTypes: new Set(group.map((a) => a.itemType)).size,
-				distinctPrompts: new Set(group.map((a) => questionKey(a.prompt, a.expected))).size,
+				distinctPrompts: distinctQuestions(group),
 				hintsUsed: group.reduce((s, a) => s + a.hintsUsed, 0),
 				completedAt: group
 					.map((a) => a.createdAt)

@@ -229,8 +229,6 @@ describe("extra practice", () => {
 	});
 });
 
-const POOL_LIMITED = new Set(["EN-Y3-SP-NOUN-PREFIXES", "EN-Y3-PU-INVERTED-COMMAS", "EN-Y5-GR-POSSIBILITY"]);
-
 function runMixed(kind: "lesson" | "review", code: string, seed: string, missGuided: boolean) {
 	let s = startLesson({ kind, objectiveCode: code, prerequisiteCodes: getPrerequisiteCodes(code), seed });
 	let turn = 0;
@@ -254,11 +252,11 @@ const repeats = (s: LessonState) => {
 
 describe("no repeated questions within a session", () => {
 	for (const o of OBJECTIVES) {
-		it(`${o.code}: never repeats a question while the pool allows another, and a perfect run is secure`, () => {
+		it(`${o.code}: never repeats a question in a session, and a perfect run is secure`, () => {
 			for (let seed = 0; seed < 10; seed++) {
 				for (const kind of ["lesson", "review"] as const) {
 					const s = runMixed(kind, o.code, `${o.code}-${seed}`, true);
-					if (!POOL_LIMITED.has(o.code)) expect(repeats(s), `${kind} seed ${seed}`).toBe(0);
+					expect(repeats(s), `${kind} seed ${seed}`).toBe(0);
 				}
 				const perfect = runMixed("lesson", o.code, `${o.code}-${seed}`, false);
 				const evidence = perfect.log

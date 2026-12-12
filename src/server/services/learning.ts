@@ -14,7 +14,13 @@ import {
 	submitAnswer,
 	viewLesson,
 } from "#/learning-engine/lesson";
-import { DEFAULT_POLICY, evaluateMastery, type MasteryPolicy, summariseSessions } from "#/learning-engine/mastery";
+import {
+	DEFAULT_POLICY,
+	evaluateMastery,
+	type MasteryPolicy,
+	type ReviewOutcome,
+	summariseSessions,
+} from "#/learning-engine/mastery";
 import { isActiveMission, type Mission } from "#/learning-engine/mission";
 import { countFailedAssessments } from "#/learning-engine/programme";
 import { nextReviewDate } from "#/learning-engine/scheduling";
@@ -339,7 +345,8 @@ export async function recomputeCompetency(
 
 	const pending = await store.revision_schedules.list({ studentId, objectiveCode, status: "pending" });
 	if (decision.status !== previous || pending.length === 0) {
-		const streak = decision.status === previous ? await successfulReviews(store, studentId, objectiveCode) : 0;
+		const streak =
+			decision.status === previous ? await successfulReviews(store, studentId, objectiveCode, decision.reviews) : 0;
 		const due = nextReviewDate(decision.status, now, streak);
 		for (const p of pending) await store.revision_schedules.update(p.id, { status: "superseded" });
 		if (due && ["secure", "mastered", "needs_review"].includes(decision.status)) {
@@ -355,13 +362,19 @@ export async function recomputeCompetency(
 	return comp;
 }
 
-async function successfulReviews(store: DataStore, studentId: string, objectiveCode: string) {
+async function successfulReviews(
+	store: DataStore,
+	studentId: string,
+	objectiveCode: string,
+	reviews: readonly ReviewOutcome[],
+) {
 	const [events, done] = await Promise.all([
 		store.mastery_events.listAll({ studentId, objectiveCode }),
 		store.revision_schedules.listAll({ studentId, objectiveCode, status: "done" }),
 	]);
 	const since = Math.max(0, ...events.map((e) => Date.parse(e.createdAt)));
-	return done.filter((d) => Date.parse(d.createdAt) >= since).length;
+	const ignored = reviews.filter((r) => r.result === "too_thin" && Date.parse(r.completedAt) >= since).length;
+	return Math.max(0, done.filter((d) => Date.parse(d.createdAt) >= since).length - ignored);
 }
 
 export async function overrideCompetency(

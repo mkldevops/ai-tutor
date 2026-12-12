@@ -6,7 +6,7 @@ Status: approved 2026-11-24. Owner chose the recommended option for D1–D6 (sec
 
 **Problem.** The guided programme ships (M1–M4 of `guided-learning.md`), but we cannot see how children use it.
 We do not know which items they fail, which wrong answers repeat, where a lesson is abandoned, how long an item
-takes, or which step blocks them. The programme is also short (14 steps per year) and six known limits remain.
+takes, or which step blocks them. The programme is also short (14 steps per year) and seven known limits remain.
 
 **Target — owner.** An Insights view, refreshed from live data, that answers "what should we improve next?":
 per-objective accuracy, hints and time, the lesson funnel (where children stop), the most frequent wrong answers per
@@ -46,6 +46,9 @@ watch or scheduled job is part of this roadmap.
 4. The extras report has no time window.
 5. The review cap has no time decay (an old backlog weighs like a fresh one).
 6. Preview deploys have no `PARENT_LOCK_SECRET`, so the parent area fails closed there.
+7. A learner stuck on a step (two failed independent checks) gets the prerequisite refresher and one prerequisite
+   item inside the next lesson on the same step, not a separate prerequisite mission; steps without a prerequisite
+   get nothing extra (#112).
 
 ### Content
 

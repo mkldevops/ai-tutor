@@ -50,8 +50,8 @@ describe("getProgrammeReport", () => {
 				mode,
 				itemType: i % 2 === 0 ? "numeric" : "multiple_choice",
 				prompt: `p${i}`,
-				expected: "1",
-				response: i < correct ? "1" : "2",
+				expected: `${i}`,
+				response: i < correct ? `${i}` : "x",
 				correct: i < correct,
 				hintsUsed: 0,
 			});

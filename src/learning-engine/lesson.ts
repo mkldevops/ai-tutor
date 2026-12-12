@@ -3,7 +3,7 @@ import { createRng, generateItem, hashSeed, supportedTypes } from "#/curriculum/
 import type { EvidenceMode, Item, ItemType, LessonPhase, PublicItem, SessionKind } from "#/domain/types";
 import { toPublicItem } from "#/domain/types";
 import { gradeResponse, isAmericanSpelling } from "./grading";
-import { questionKey } from "./mastery";
+import { answerKey, questionKey } from "./mastery";
 import { misconceptionFeedback } from "./misconception-feedback";
 
 export const LESSON_SIZES = {
@@ -98,15 +98,44 @@ function generateAt(state: LessonState, objectiveCode: string, difficulty: 1 | 2
 
 const itemKey = (item: Item) => questionKey(item.prompt, item.answer);
 
+function freshItem(
+	state: LessonState,
+	objectiveCode: string,
+	difficulty: 1 | 2 | 3,
+	type: ItemType | undefined,
+	seen: ReadonlySet<string>,
+	seenAnswers: ReadonlySet<string>,
+): { best: Item | null; any: Item } {
+	let any: Item | null = null;
+	let newQuestion: Item | null = null;
+	for (let tries = 0; tries < MAX_UNIQUE_ATTEMPTS; tries++) {
+		const item = generateAt(state, objectiveCode, difficulty, type);
+		any ??= item;
+		if (seen.has(itemKey(item))) continue;
+		if (!seenAnswers.has(answerKey(item.answer))) return { best: item, any };
+		newQuestion ??= item;
+	}
+	return { best: newQuestion, any: any as Item };
+}
+
 function nextItem(state: LessonState, objectiveCode: string, difficulty: 1 | 2 | 3, type?: ItemType): Item {
 	const seen = new Set(state.seenQuestions ?? state.items.map((i) => itemKey(i)));
-	let item = generateAt(state, objectiveCode, difficulty, type);
-	for (let tries = 1; tries < MAX_UNIQUE_ATTEMPTS && seen.has(itemKey(item)); tries++) {
-		item = generateAt(state, objectiveCode, difficulty, type);
+	const seenAnswers = new Set([...seen].map((k) => k.split("\u0000")[1] ?? ""));
+	const types = type ? [type, ...supportedTypes(objectiveCode).filter((t) => t !== type)] : [undefined];
+	let first: Item | null = null;
+	let item: Item | null = null;
+	for (const t of types) {
+		const found = freshItem(state, objectiveCode, difficulty, t, seen, seenAnswers);
+		first ??= found.any;
+		if (found.best) {
+			item = found.best;
+			break;
+		}
 	}
-	seen.add(itemKey(item));
+	const chosen = item ?? (first as Item);
+	seen.add(itemKey(chosen));
 	state.seenQuestions = [...seen];
-	return item;
+	return chosen;
 }
 
 function mixedSet(state: LessonState, count: number, difficulty: 1 | 2 | 3): Item[] {
