@@ -1,15 +1,15 @@
 import { expect, test } from "@playwright/test";
-import { addLearner, answerCurrent, placeOnStep, signUp } from "./lesson-helpers";
+import { addLearner, placeOnStep, signUp } from "./lesson-helpers";
 
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.92" } });
 
 const ROUND = "MA-Y5-PV-ROUND";
 
-function keptTailAnswer(prompt: string): string | null {
+function rounding(prompt: string) {
 	const value = Number(prompt.match(/[\d,]+/)?.[0]?.replace(/,/g, ""));
 	const unit = Number(prompt.match(/nearest ([\d,]+)/)?.[1]?.replace(/,/g, ""));
-	if (!value || !unit || value % unit === 0) return null;
-	return String(Math.round(value / unit) * unit + (value % unit));
+	const rounded = Math.round(value / unit) * unit;
+	return { rounded, keptTail: value % unit === 0 ? null : String(rounded + (value % unit)) };
 }
 
 test("rounding feedback shows the kept tail as digit tiles", async ({ page }) => {
@@ -26,11 +26,19 @@ test("rounding feedback shows the kept tail as digit tiles", async ({ page }) =>
 
 	for (let n = 0; n < 5; n++) {
 		const prompt = (await page.getByTestId("prompt").getAttribute("data-prompt")) ?? "";
-		const typed = (await page.getByTestId("question").getByTestId("choice").count()) === 0;
-		const kept = typed ? keptTailAnswer(prompt) : null;
+		const choices = page.getByTestId("question").getByTestId("choice");
+		const { rounded, keptTail } = rounding(prompt);
+		const kept = (await choices.count()) === 0 ? keptTail : null;
 		if (!kept) {
-			await answerCurrent(page);
+			const texts = (await choices.allInnerTexts()).map((t) => Number(t.replace(/[^\d]/g, "")));
+			if (texts.length > 0) await choices.nth(texts.indexOf(rounded)).click();
+			else {
+				await page.getByLabel("Your answer").fill(String(rounded));
+				await page.getByRole("button", { name: "Check" }).click();
+			}
+			await expect(page.getByTestId("feedback")).toHaveAttribute("data-correct", "true");
 			await page.getByTestId("feedback").getByRole("button", { name: "Continue", exact: true }).click();
+			await expect(page.getByTestId("feedback")).toHaveCount(0);
 			continue;
 		}
 		await page.getByLabel("Your answer").fill(kept);
