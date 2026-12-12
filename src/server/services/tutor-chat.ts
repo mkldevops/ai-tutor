@@ -2,6 +2,7 @@ import { NUM, type Operation, parseOperation } from "#/ai/arithmetic-check";
 import { type GuardEvent, guardReply, leaksAnswer, ReplyCutError } from "#/ai/reply-guard";
 import { getObjective } from "#/curriculum/england-nc";
 import { currentItem } from "#/learning-engine/lesson";
+import { keptRoundingTail } from "#/learning-engine/misconception-feedback";
 import { rateLimit } from "../rate-limit";
 import type { AttemptRecord, DataStore, LearningSessionRecord } from "../store/types";
 import { AppError, notFound } from "./errors";
@@ -167,6 +168,11 @@ export function lessonContext(session: LearningSessionRecord, extras: LessonCont
 			}`,
 			"When the child seems to disagree, first check whether they mean the question just before or the current one. Say which question you are talking about; do not tell them they are wrong about the other one.",
 		);
+		if (!previous.correct && keptRoundingTail(previous)) {
+			lines.push(
+				"In that answer the child kept every digit after the rounding place. Focus on turning those digits into zeros; keep the higher digits as they are.",
+			);
+		}
 	}
 	if (repeatedRequest) {
 		lines.push(

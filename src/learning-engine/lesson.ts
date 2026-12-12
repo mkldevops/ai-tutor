@@ -4,7 +4,7 @@ import type { EvidenceMode, Item, ItemType, LessonPhase, PublicItem, SessionKind
 import { toPublicItem } from "#/domain/types";
 import { gradeResponse, isAmericanSpelling } from "./grading";
 import { answerKey, questionKey } from "./mastery";
-import { misconceptionFeedback } from "./misconception-feedback";
+import { type KeptTail, misconceptionFeedback } from "./misconception-feedback";
 
 export const LESSON_SIZES = {
 	diagnosticPrereq: 2,
@@ -54,6 +54,7 @@ export type Feedback = {
 	yourAnswer?: string;
 	correctAnswer?: string;
 	hint?: string;
+	keptTail?: KeptTail;
 };
 
 export type LessonView = {
@@ -320,6 +321,7 @@ export function submitAnswer(
 				hint: item.hint,
 				workedSolution: support?.workedSolution ?? item.workedSolution,
 				...(target?.explanation[1] ? { alternativeExplanation: target.explanation[1] } : {}),
+				...(support?.keptTail ? { keptTail: support.keptTail } : {}),
 			};
 		}
 		state.index += 1;

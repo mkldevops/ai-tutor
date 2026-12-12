@@ -539,7 +539,10 @@ describe("tutor chat", () => {
 			await store.learning_sessions.update(sessionId, { state });
 		}
 
-		async function recordAttempt(sessionId: string, attempt: { prompt: string; expected: string; response: string }) {
+		async function recordAttempt(
+			sessionId: string,
+			attempt: { prompt: string; expected: string; response: string; objectiveCode?: string },
+		) {
 			const session = await store.learning_sessions.get(sessionId);
 			await store.assessment_attempts.create({
 				familyId: session!.familyId,
@@ -578,6 +581,38 @@ describe("tutor chat", () => {
 			expect(seen.context).toContain("check whether they mean the question just before or the current one");
 			expect(seen.context).toContain('practice question: "Round 60,806 to the nearest 10"');
 			expect(seen.context).not.toContain("60,810");
+		});
+
+		it("tells Nova the child keeps the digits after the rounded place, without the current answer", async () => {
+			const sessionId = await lessonAt("guided");
+			await recordAttempt(sessionId, {
+				objectiveCode: "MA-Y5-PV-ROUND",
+				prompt: "Round 18,653 to the nearest 1,000.",
+				expected: "19,000",
+				response: "19,653",
+			});
+			await setCurrentItem(sessionId, {
+				objectiveCode: "MA-Y5-PV-ROUND",
+				prompt: "Round 934,582 to the nearest 100.",
+				answer: "934,600",
+			});
+			const seen: { context?: string } = {};
+			await chat(sessionId, "help", ["Which digits come after the hundreds?"], seen);
+			expect(seen.context).toContain("kept every digit after the rounding place");
+			expect(seen.context).toContain("Focus on turning those digits into zeros");
+			expect(seen.context).not.toMatch(/934,?600/);
+		});
+
+		it.each([
+			["400", "Round 61,367 to the nearest 100.", "61,400"],
+			["19,000", "Round 18,653 to the nearest 1,000.", "19,000"],
+		])("does not report a kept tail for the answer %s", async (response, prompt, expected) => {
+			const sessionId = await lessonAt("guided");
+			await recordAttempt(sessionId, { objectiveCode: "MA-Y5-PV-ROUND", prompt, expected, response });
+			await setCurrentItem(sessionId, { prompt: "Round 60,806 to the nearest 10", answer: "60,810" });
+			const seen: { context?: string } = {};
+			await chat(sessionId, "help", ["Look at the ones."], seen);
+			expect(seen.context).not.toContain("kept every digit");
 		});
 
 		it("never hands Nova the current answer through the question just before (A)", async () => {

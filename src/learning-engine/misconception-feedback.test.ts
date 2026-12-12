@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Item } from "#/domain/types";
 import { startLesson, submitAnswer } from "./lesson";
+import { keptRoundingTail } from "./misconception-feedback";
 
 const rounding: Item = {
 	id: "round",
@@ -45,9 +46,14 @@ describe("guided misconception feedback through answer submission", () => {
 
 	it("points out retained low-order digits and explains the two neighbours", () => {
 		const item = { ...rounding, prompt: "Round 385,915 to the nearest 1,000.", answer: "386,000" };
-		const { feedback } = answer(item, "386915");
-		expect(feedback?.message).toContain("3 zeros");
-		expect(feedback?.workedSolution).toContain("915 away from 385,000 and 85 away from 386,000");
+		const kept = answer(item, "386915").feedback;
+		expect(kept?.message).toBe(
+			"You rounded the right digit. Now every digit after the thousands digit becomes 0, so 386,915 becomes 386,000.",
+		);
+		expect(kept?.workedSolution).toContain("915 away from 385,000 and 85 away from 386,000");
+		const other = answer(item, "386500").feedback;
+		expect(other?.message).toContain("3 zeros");
+		expect(other?.keptTail).toBeUndefined();
 	});
 
 	it("explains halfway rounding and accepts formatted correct answers as before", () => {
@@ -87,6 +93,55 @@ describe("guided misconception feedback through answer submission", () => {
 	it("does not confuse a missing factor with the final result", () => {
 		const item = { ...powers("75.2 × ☐ = 7,520", "100", "75.2 × 100 = 7,520."), type: "missing_number" as const };
 		expect(answer(item, "10").feedback?.workedSolution).toBe(item.workedSolution);
+	});
+
+	it.each([
+		["18,653", "1,000", "19,000", "19,653"],
+		["934,582", "100", "934,600", "934,682"],
+		["358,205", "10,000", "360,000", "368,205"],
+		["38,755", "100", "38,800", "38855"],
+		["311,177", "100", "311,200", "311277"],
+		["541,516", "1,000", "542,000", "542516"],
+		["786,605", "1,000", "787,000", "787605"],
+		["290,652", "10,000", "290,000", "290652"],
+	])("praises the rounded digit when %s to the nearest %s keeps its tail (%s, answered %s)", (value, unit, expected, given) => {
+		const item = { ...rounding, prompt: `Round ${value} to the nearest ${unit}.`, answer: expected };
+		const { feedback, entry } = answer(item, given);
+		expect(entry.correct).toBe(false);
+		expect(feedback?.message).toMatch(
+			/^You rounded the right digit\. Now every digit after the .+ digit becomes 0, so /,
+		);
+		expect(feedback?.message).toContain(`becomes ${expected}.`);
+		expect(feedback?.keptTail).toMatchObject({ higherRight: true, expected: Number(expected.replace(/,/g, "")) });
+	});
+
+	it("names an unrounded number without praising a digit that did not change", () => {
+		const item = { ...rounding, prompt: "Round 18,653 to the nearest 1,000.", answer: "19,000" };
+		const { feedback } = answer(item, "18,653");
+		expect(feedback?.message).toBe(
+			"You kept the number as it was. To round to the nearest 1,000, every digit after the thousands digit becomes 0.",
+		);
+		expect(feedback?.keptTail).toMatchObject({ higherRight: false, given: 18653 });
+	});
+
+	it("detects the kept tail only for rounding attempts with a remainder", () => {
+		const base = { objectiveCode: "MA-Y5-PV-ROUND", prompt: "Round 39,953 to the nearest 100.", expected: "40,000" };
+		expect(keptRoundingTail({ ...base, response: "40,053" })).toMatchObject({ higherRight: true, unit: 100 });
+		expect(keptRoundingTail({ ...base, response: "40,000" })).toBeNull();
+		expect(keptRoundingTail({ ...base, response: "39,900" })).toBeNull();
+		expect(keptRoundingTail({ ...base, response: "40,050" })).toBeNull();
+		expect(keptRoundingTail({ ...base, objectiveCode: "MA-Y5-MD-POWERS10", response: "40,053" })).toBeNull();
+		expect(
+			keptRoundingTail({ ...base, prompt: "Round 39,900 to the nearest 100.", expected: "39,900", response: "39,900" }),
+		).toBeNull();
+	});
+
+	it.each([
+		["43.3 × 10 = ?", "433", "43.3 × 10 = 433.", "4.33", "makes this positive number bigger"],
+		["98.2 × 10 = ?", "982", "98.2 × 10 = 982.", "9.82", "makes this positive number bigger"],
+		["89.3 ÷ 1,000 = ?", "0.0893", "89.3 ÷ 1,000 = 0.0893.", "893", "893 and 0.0893 are different numbers"],
+	])("names what went wrong for %s answered %s", (prompt, expected, equation, given, message) => {
+		expect(answer(powers(prompt, expected, equation), given).feedback?.message).toContain(message);
 	});
 
 	it.each(["diagnostic", "independent", "review"] as const)("keeps %s feedback hidden", (phase) => {
