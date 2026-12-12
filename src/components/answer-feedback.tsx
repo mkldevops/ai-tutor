@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import type { Feedback } from "#/learning-engine/lesson";
+import { RoundingTiles } from "./rounding-tiles";
 
 export const SAVED_MS = 1000;
 
@@ -108,6 +109,7 @@ function Explain({
 					)}
 				</dl>
 			)}
+			{feedback.keptTail && <RoundingTiles keptTail={feedback.keptTail} />}
 			{feedback.workedSolution && (
 				<div className="space-y-1">
 					<p className="meta">How it works</p>

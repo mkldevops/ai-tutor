@@ -2,7 +2,45 @@ import { formatNumber } from "#/curriculum/number-format";
 import type { Item } from "#/domain/types";
 import { normaliseNumeric } from "./grading";
 
-type Support = { message: string; workedSolution: string };
+/** The child's rounded answer kept every digit after the rounding place, e.g. 18,653 to the nearest 1,000 → 19,653. */
+export type KeptTail = { value: number; unit: number; given: number; expected: number; higherRight: boolean };
+type Support = { message: string; workedSolution: string; keptTail?: KeptTail };
+
+const ROUNDING_PLACES: Record<number, string> = {
+	10: "tens",
+	100: "hundreds",
+	1000: "thousands",
+	10000: "ten thousands",
+	100000: "hundred thousands",
+};
+
+function roundingQuestion(objectiveCode: string, prompt: string, answer: string) {
+	if (objectiveCode !== "MA-Y5-PV-ROUND") return null;
+	const expected = normaliseNumeric(answer);
+	const value = normaliseNumeric(prompt.match(/[\d,]+/)?.[0] ?? "");
+	const unit = normaliseNumeric(prompt.match(/nearest ([\d,]+)/)?.[1] ?? "");
+	if (expected === null || value === null || unit === null || !ROUNDING_PLACES[unit]) return null;
+	if (Math.round(value / unit) * unit !== expected) return null;
+	return { value, unit, expected };
+}
+
+/** Shared by guided feedback and Nova's lesson context, so both describe the same observed pattern. */
+export function keptRoundingTail(attempt: {
+	objectiveCode: string;
+	prompt: string;
+	expected: string;
+	response: string;
+}): KeptTail | null {
+	const question = roundingQuestion(attempt.objectiveCode, attempt.prompt, attempt.expected);
+	const given = normaliseNumeric(attempt.response);
+	if (!question || given === null || !Number.isInteger(given) || given === question.expected) return null;
+	const { value, unit, expected } = question;
+	const tail = value % unit;
+	if (tail === 0) return null;
+	const higherRight = given - expected === tail;
+	if (!higherRight && given !== value) return null;
+	return { value, unit, given, expected, higherRight };
+}
 
 /** Only used after a marked guided answer. These are observations, not diagnoses. */
 export function misconceptionFeedback(item: Item, response: string): Support | null {
@@ -11,23 +49,29 @@ export function misconceptionFeedback(item: Item, response: string): Support | n
 	if (expected === null || (given !== null && Math.abs(given - expected) < 1e-9)) return null;
 
 	if (item.objectiveCode === "MA-Y5-PV-ROUND") {
-		const value = normaliseNumeric(item.prompt.match(/[\d,]+/)?.[0] ?? "");
-		const unit = normaliseNumeric(item.prompt.match(/nearest ([\d,]+)/)?.[1] ?? "");
-		if (value === null || unit === null || ![10, 100, 1000, 10000, 100000].includes(unit)) return null;
-		if (Math.round(value / unit) * unit !== expected) return null;
+		const question = roundingQuestion(item.objectiveCode, item.prompt, item.answer);
+		if (!question) return null;
+		const { value, unit } = question;
+		const keptTail = keptRoundingTail({ ...item, expected: item.answer, response });
 		const low = Math.floor(value / unit) * unit;
 		const high = low + unit;
 		const zeroCount = Math.log10(unit);
+		const place = ROUNDING_PLACES[unit];
 		const endingOnly =
 			given !== null && given >= 0 && expected >= 1000 && given < 1000 && String(expected).endsWith(String(given));
-		const message = endingOnly
-			? "Keep the whole number, including the thousands. An ending on its own is not the rounded number."
-			: given !== null && given % unit !== 0
-				? `A number rounded to the nearest ${formatNumber(unit)} ends in ${zeroCount === 1 ? "a zero" : `${zeroCount} zeros`}. Keep the higher place values too.`
-				: "Find the two neighbouring numbers first, then choose the closer one.";
+		const message = keptTail?.higherRight
+			? `You rounded the right digit. Now every digit after the ${place} digit becomes 0, so ${formatNumber(keptTail.given)} becomes ${formatNumber(expected)}.`
+			: keptTail
+				? `You kept the number as it was. To round to the nearest ${formatNumber(unit)}, every digit after the ${place} digit becomes 0.`
+				: endingOnly
+					? "Keep the whole number, including the thousands. An ending on its own is not the rounded number."
+					: given !== null && given % unit !== 0
+						? `A number rounded to the nearest ${formatNumber(unit)} ends in ${zeroCount === 1 ? "a zero" : `${zeroCount} zeros`}. Keep the higher place values too.`
+						: "Find the two neighbouring numbers first, then choose the closer one.";
 		return {
 			message,
 			workedSolution: `${formatNumber(value)} is between ${formatNumber(low)} and ${formatNumber(high)}. It is ${formatNumber(value - low)} away from ${formatNumber(low)} and ${formatNumber(high - value)} away from ${formatNumber(high)}. ${value - low === high - value ? "It is halfway, so round up." : `The closer number is ${formatNumber(expected)}.`} Write the whole rounded number: ${formatNumber(expected)}.`,
+			...(keptTail ? { keptTail } : {}),
 		};
 	}
 
