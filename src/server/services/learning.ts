@@ -37,6 +37,7 @@ import { spentBeforeLastEvent, timeBox } from "#/learning-engine/time-box";
 import type { CompetencyRecord, DataStore, LearningSessionRecord } from "../store/types";
 import { takeTestSeed } from "../test-seed";
 import { AppError, notFound } from "./errors";
+import { latestEvidence } from "./evidence";
 import { type Actor, audit, requireStudent } from "./family";
 import { objectiveHistory } from "./history";
 import { isExpiredSession, isReachedStep, missionActivity, missionFor, missionTimeBox } from "./mission";
@@ -480,16 +481,18 @@ export async function getStudentProgress(deps: Deps, actor: Actor, studentId: st
 	const student = await requireStudent(store, actor, studentId);
 	const now = deps.now?.() ?? new Date();
 	const objectives = allowedObjectives(student.yearGroup).flatMap((code) => getObjective(code) ?? []);
-	const [competencies, schedules, sessions, openSessions, events, attempts] = await Promise.all([
+	const [competencies, schedules, sessions, openSessions, events, evidence] = await Promise.all([
 		store.student_competencies.list({ studentId }),
 		store.revision_schedules.list({ studentId, status: "pending" }),
 		store.learning_sessions.list({ studentId }, { latest: true }),
 		store.learning_sessions.list({ studentId, completedAt: null }, { latest: true }),
 		store.mastery_events.list({ studentId }, { latest: true }),
-		store.assessment_attempts.list({ studentId }, { limit: ATTEMPT_WINDOW, latest: true }).then(evidenceAttempts),
+		latestEvidence(store, { studentId }, ATTEMPT_WINDOW),
 	]);
+	const attempts = evidence.rows;
+	const { sprint: _run, ...preferences } = student.preferences ?? {};
 	return {
-		student,
+		student: { ...student, preferences },
 		objectives: objectives.map((o) => {
 			const comp = competencies.find((c) => c.objectiveCode === o.code) ?? null;
 			const review = schedules.find((s) => s.objectiveCode === o.code) ?? null;
@@ -537,7 +540,7 @@ export async function getStudentProgress(deps: Deps, actor: Actor, studentId: st
 				createdAt: s.createdAt,
 			})),
 		outcomes: learningOutcomes(
-			attempts.length < ATTEMPT_WINDOW
+			!evidence.truncated
 				? sessions
 				: sessions.filter((s) => Date.parse(s.createdAt) >= Date.parse(attempts[0]?.createdAt ?? "")),
 			attempts,

@@ -20,6 +20,6 @@ describe("sprint countdown text", () => {
 		expect(sprintVerdict(7, 7, 5)).toBe("A new best sprint.");
 		expect(sprintVerdict(5, 5, 5)).toBe("Level with your best sprint.");
 		expect(sprintVerdict(3, 8, 8)).toBe("Your best is 8.");
-		expect(sprintVerdict(0, 4, 4)).toContain("No right answers");
+		expect(sprintVerdict(0, 4, 4)).toContain("do not count against you");
 	});
 });

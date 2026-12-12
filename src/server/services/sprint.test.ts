@@ -5,6 +5,7 @@ import { questionKey } from "#/learning-engine/mastery";
 import { SPRINT_GRACE_MS, SPRINT_MS, sprintItem } from "#/learning-engine/sprint";
 import { createMemoryStore } from "../store/memory-store";
 import type { DataStore } from "../store/types";
+import { latestEvidence } from "./evidence";
 import { type Actor, createFamilyForUser, createStudent } from "./family";
 import {
 	answerSession,
@@ -15,7 +16,7 @@ import {
 	startSession,
 } from "./learning";
 import { getStudentOutcomes } from "./longitudinal";
-import { getMission } from "./mission";
+import { ACTIVITY_ATTEMPT_WINDOW, getMission } from "./mission";
 import { setMissionMinutes } from "./pace";
 import { placeAt } from "./programme-fixtures";
 import { answerSprint, getSprint, type SprintView, sprintCodes, startSprint } from "./sprint";
@@ -158,6 +159,9 @@ describe("bonus sprint", () => {
 		expect(result).toMatchObject({ status: "finished", right: 1, best: 2, previousBest: 2 });
 		expect((await getMission(deps(), alice, sam)).sprint).toEqual({ ready: true, best: 2 });
 		expect((await store.students.get(sam))?.preferences.readingSupport).toBe(false);
+		const progress = await getStudentProgress(deps(), alice, sam);
+		expect(progress.student.preferences).not.toHaveProperty("sprint");
+		expect(progress.student.preferences.sprintBest).toBe(2);
 	});
 
 	it("resumes the open sprint rather than starting a second one", async () => {
@@ -214,6 +218,41 @@ describe("bonus sprint", () => {
 		expect(after.focusDays).toEqual(before.mission.focusDays);
 		expect(after.timeBox.activeMs).toBe(before.mission.timeBox.activeMs);
 		expect(after.today).toEqual(before.mission.today);
+	});
+
+	it("keeps course answers in the activity window however many sprint rows follow", async () => {
+		await land();
+		const before = { at: clock, mission: await getMission(deps(), alice, sam) };
+		for (let i = 0; i < ACTIVITY_ATTEMPT_WINDOW + 50; i++) {
+			tickMs(500);
+			await store.assessment_attempts.create({
+				familyId: alice.familyId,
+				studentId: sam,
+				objectiveCode: FIRST,
+				sessionId: `sprint-run-${Math.floor(i / 20)}`,
+				mode: "sprint",
+				itemType: "numeric",
+				prompt: `Sprint ${i}`,
+				expected: "1",
+				response: "1",
+				correct: true,
+				hintsUsed: 0,
+			});
+		}
+		const after = await getMission({ store, now: () => before.at }, alice, sam);
+		expect(after.reason).toBe("time_up");
+		expect(after.timeBox).toEqual(before.mission.timeBox);
+		expect(after.focusDays).toEqual(before.mission.focusDays);
+		expect(after.bestStreakToday).toBe(before.mission.bestStreakToday);
+		const all = await store.assessment_attempts.listAll({ studentId: sam });
+		const course = all.filter((a) => a.mode !== "sprint");
+		expect(course.length).toBeGreaterThan(2);
+		expect(await latestEvidence(store, { studentId: sam }, ACTIVITY_ATTEMPT_WINDOW)).toEqual({
+			rows: course,
+			truncated: false,
+		});
+		const window = await latestEvidence(store, { studentId: sam }, 2);
+		expect(window).toEqual({ rows: course.slice(-2), truncated: true });
 	});
 
 	it("refuses another family's learner and an unknown run", async () => {

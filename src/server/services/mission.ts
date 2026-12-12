@@ -14,10 +14,11 @@ import {
 	todaysMission,
 } from "#/learning-engine/mission";
 import { type ProgrammePosition, programmePosition, type StepState } from "#/learning-engine/programme";
-import { evidenceAttempts, sprintSteps } from "#/learning-engine/sprint";
+import { sprintSteps } from "#/learning-engine/sprint";
 import { type TimeBox, timeBox, utcDay } from "#/learning-engine/time-box";
 import { LESSON_EXPIRY_DAYS } from "../config";
 import type { AttemptRecord, DataStore, LearningSessionRecord, StudentRecord } from "../store/types";
+import { latestEvidence } from "./evidence";
 import { type Actor, requireStudent } from "./family";
 import { programmeSettingsOf } from "./programme-settings";
 
@@ -103,7 +104,7 @@ export function missionEvents(sessions: readonly ActivitySession[], attempts: re
 export async function missionActivity(store: DataStore, studentId: string) {
 	const [sessions, attempts] = await Promise.all([
 		store.learning_sessions.listLatest({ studentId }, ACTIVITY_SESSION_WINDOW),
-		store.assessment_attempts.listLatest({ studentId }, ACTIVITY_ATTEMPT_WINDOW),
+		latestEvidence(store, { studentId }, ACTIVITY_ATTEMPT_WINDOW),
 	]);
 	return {
 		sessions: sessions.rows,
@@ -247,7 +248,7 @@ export async function getMission(deps: Deps, actor: Actor, studentId: string): P
 		today: todaysWork(activity.sessions, now),
 		nextRecall: nextRecall(ctx.pendingReviews, ctx.inProgramme, statuses, now, box.spent),
 		novaMode: novaModeOf(student.preferences),
-		bestStreakToday: bestStreakOn(evidenceAttempts(activity.attempts), now),
+		bestStreakToday: bestStreakOn(activity.attempts, now),
 		sprint: {
 			ready: sprintSteps(position.steps, statuses, hasGenerator).length > 0,
 			best: student.preferences?.sprintBest ?? 0,

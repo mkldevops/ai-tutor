@@ -2,8 +2,8 @@ import { PROGRAMME_BY_YEAR } from "#/curriculum/programme";
 import type { CompetencyStatus, YearGroup } from "#/domain/types";
 import { OVERDUE_AFTER_DAYS } from "#/learning-engine/longitudinal";
 import type { Pace } from "#/learning-engine/pace";
-import { evidenceAttempts } from "#/learning-engine/sprint";
 import type { DataStore } from "../store/types";
+import { latestEvidence } from "./evidence";
 import type { Actor } from "./family";
 import { allowedObjectives } from "./learning";
 import { OUTCOMES_MAX_ROWS } from "./longitudinal";
@@ -52,9 +52,7 @@ export async function getFamilyOverview(
 			const [competencies, schedules, attempts, sessions] = await Promise.all([
 				store.student_competencies.list({ studentId: s.id, familyId: actor.familyId }),
 				store.revision_schedules.list({ studentId: s.id, familyId: actor.familyId, status: "pending" }),
-				store.assessment_attempts
-					.list({ studentId: s.id, familyId: actor.familyId }, { limit: 500, latest: true })
-					.then(evidenceAttempts),
+				latestEvidence(store, { studentId: s.id, familyId: actor.familyId }, 500).then((r) => r.rows),
 				store.learning_sessions.listLatest({ studentId: s.id, familyId: actor.familyId }, OUTCOMES_MAX_ROWS),
 			]);
 			const scope = { studentId: s.id, familyId: actor.familyId };
