@@ -612,13 +612,13 @@ describe("tutor chat", () => {
 		it("confirms an answer the child typed in chat and points to the answer box (C)", async () => {
 			const sessionId = await lessonAt("guided");
 			await setCurrentItem(sessionId, { prompt: "9.5 × 10 = ?", answer: "95" });
-			for (const message of ["so 95", "95"]) {
+			for (const message of ["so 95", "95", "I think it's 95"]) {
 				const { text, model } = await chat(sessionId, message, ["Must not be called."]);
 				expect(text).toBe(ANSWER_BOX_TEXT);
 				expect(model).not.toHaveBeenCalled();
 			}
 			const logs = await store.audit_logs.list({ action: "tutor.chat" });
-			expect(logs.map((l) => l.detail)).toMatchObject([{ outcome: "answer_in_chat" }, { outcome: "answer_in_chat" }]);
+			expect(logs.map((l) => l.detail)).toMatchObject(Array(3).fill({ outcome: "answer_in_chat" }));
 		});
 
 		it("does not confirm one answer among several guesses (C)", async () => {
@@ -627,6 +627,18 @@ describe("tutor chat", () => {
 			const { events, model } = await chat(sessionId, "is it 90, 95 or 100?", ["Let's check. ", "It is 95."]);
 			expect(model).toHaveBeenCalledOnce();
 			expect(events.at(-1)).toMatchObject({ type: "stopped", reason: "answer_leak" });
+		});
+
+		it.each([
+			["9.5 × 10 = ?", "95", "95 is wrong"],
+			["9.5 × 10 = ?", "95", "-95"],
+			["Choose the word that shows possibility.", "will", "Will you help me?"],
+		])("sends %s / %s / %s to the model instead of confirming (C)", async (prompt, answer, message) => {
+			const sessionId = await lessonAt("guided");
+			await setCurrentItem(sessionId, { prompt, answer });
+			const { text, model } = await chat(sessionId, message, ["Let's look again."]);
+			expect(model).toHaveBeenCalledOnce();
+			expect(text).toBe("Let's look again.");
 		});
 
 		it("asks Nova to switch mode when the child repeats the same quick reply (D)", async () => {

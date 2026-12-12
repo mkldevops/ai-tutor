@@ -68,6 +68,12 @@ describe("contradictsOperation", () => {
 		expect(contradictsOperation("So 72 becomes 0.072.", times)).toBe(true);
 		expect(contradictsOperation("72 ÷ 1,000 = 0.072, so move the digits right.", times)).toBe(true);
 		expect(contradictsOperation("72 becomes 720.", times)).toBe(true);
+		expect(contradictsOperation("Do not worry; this question is dividing by 1000.", times)).toBe(true);
+	});
+
+	it("allows the place count in the method for a factor of 10", () => {
+		const tens = parseOperation("10 × 10 = ?")!;
+		expect(contradictsOperation("Multiplying by 10 moves every digit 1 place to the left.", tens)).toBe(false);
 	});
 
 	it("flags a reply that turns the current division into a multiplication", () => {
@@ -82,6 +88,9 @@ describe("contradictsOperation", () => {
 			"It is not dividing by 1000.",
 			"Dividing by 10 is the opposite.",
 			"What happens to 72 when it gets bigger?",
+			"Multiplying by 1,000 will not give 0.072.",
+			"It isn't dividing by 1000.",
+			"72 becomes 720 after multiplying by 10; then multiply by 100.",
 		]) {
 			expect(contradictsOperation(sentence, times)).toBe(false);
 		}

@@ -51,25 +51,39 @@ const OPPOSITE: Record<Operation["op"], RegExp> = {
 	),
 	"÷": new RegExp(String.raw`(?:×|\*|\bx\b|\bmultipl\w*|\btimes)(?:\s+${DIGITS})?(?:\s+by)?\s*(${DIGITS})`, "g"),
 };
-const OTHER_QUESTION = /\b(?:not|before|previous|last|earlier|other)\b|n't\b/;
+const OTHER_QUESTION = /\b(?:before|previous|last|earlier|other)\b/;
+const NEGATED = /(?:\bnot|\bnever|n't)\s+(?:\w+\s+)?$/;
+const CLAIMS = new RegExp(
+	String.raw`(\bnot\s+|\bnever\s+|n't\s+)?(?:=|\b(?:becomes|turns into|changes to|goes to|gives?|makes?|equals|gets?|is)\b)\s*(${DIGITS})`,
+	"g",
+);
 const BECOMES = new RegExp(
 	String.raw`(${DIGITS})\s+(?:becomes|turns into|changes to|goes to|gives|makes)\s+(${DIGITS})`,
 	"g",
 );
+const BY = new RegExp(String.raw`\bby\s+(${DIGITS})`, "g");
 const same = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+const clauseBefore = (text: string, index: number) =>
+	text
+		.slice(0, index)
+		.split(/[;:,]|\bbut\b/)
+		.at(-1) ?? "";
 
 export function contradictsOperation(sentence: string, operation: Operation): boolean {
 	const text = normalise(sentence);
 	const { op, left, right, result } = operation;
 	if (right !== null) {
 		const inverse = op === "×" ? left / right : left * right;
-		const numbers = [...text.matchAll(new RegExp(DIGITS, "g"))].map((m) => Number(m[0]));
-		if (!same(inverse, result) && numbers.some((n) => same(n, inverse))) return true;
-		if (!OTHER_QUESTION.test(text) && [...text.matchAll(OPPOSITE[op])].some((m) => same(Number(m[1]), right))) {
-			return true;
-		}
+		const claimsInverse = [...text.matchAll(CLAIMS)].some((m) => !m[1] && same(Number(m[2]), inverse));
+		if (!same(inverse, result) && claimsInverse) return true;
+		const flipped = [...text.matchAll(OPPOSITE[op])].some((m) => {
+			const clause = clauseBefore(text, m.index);
+			return same(Number(m[1]), right) && !NEGATED.test(clause) && !OTHER_QUESTION.test(clause);
+		});
+		if (flipped) return true;
 	}
-	return [...text.matchAll(BECOMES)].some((m) => same(Number(m[1]), left) && !same(Number(m[2]), result));
+	const otherStep = [...text.matchAll(BY)].some((m) => right === null || !same(Number(m[1]), right));
+	return !otherStep && [...text.matchAll(BECOMES)].some((m) => same(Number(m[1]), left) && !same(Number(m[2]), result));
 }
 
 function check(sentence: string, answers: string[], operation?: Operation | null): GuardStop | null {

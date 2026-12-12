@@ -96,20 +96,34 @@ export function currentOperation(session: LearningSessionRecord): Operation | nu
 	return item ? parseOperation(item.prompt) : null;
 }
 
-const NUMBERS = new RegExp(NUM, "g");
-const numbersIn = (text: string) => [...text.matchAll(NUMBERS)].map((m) => Number(m[0].replace(/,/g, "")));
+const SIGNED_NUMBERS = new RegExp(String.raw`(?<![\d.])[-−]?(?:${NUM})`, "g");
+const numbersIn = (text: string) =>
+	[...text.matchAll(SIGNED_NUMBERS)].map((m) => Number(m[0].replace(/,/g, "").replace("−", "-")));
+const SUBMISSION_WORDS = new Set(
+	"so is it it's its i think the answer maybe then ok okay that would be equals makes get got my".split(" "),
+);
 
-// Only a message that names the answer and no other candidate counts: "is it 90 or 95?" must not get a yes.
+const isSubmission = (rest: string) =>
+	rest
+		.toLowerCase()
+		.replace(/[’]/g, "'")
+		.replace(/[×÷*+\-−=?.!,☐]/g, " ")
+		.split(/\s+/)
+		.every((word) => word === "" || word === "x" || SUBMISSION_WORDS.has(word));
+
+// Only a short submission of the answer counts: not "is it 90 or 95?", "95 is wrong" or "Will you help me?".
 export function childGaveAnswer(session: LearningSessionRecord, message: string, forbidden: string[]): boolean {
 	const item = session.state.phase === "guided" ? currentItem(session.state) : null;
 	if (!item || forbidden.length === 0 || !leaksAnswer(message, [item.answer])) return false;
 	const answer = Number(item.answer.replace(/,/g, ""));
 	if (Number.isFinite(answer)) {
 		const given = new Set(numbersIn(message).filter((n) => !numbersIn(item.prompt).includes(n)));
-		return given.size === 1 && given.has(answer);
+		return given.size === 1 && given.has(answer) && isSubmission(message.replace(SIGNED_NUMBERS, " "));
 	}
 	const others = (item.choices ?? []).filter((c) => c !== item.answer && !item.answer.includes(c));
-	return !leaksAnswer(message, others);
+	const escaped = item.answer.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	const rest = message.replace(new RegExp(escaped, "gi"), " ");
+	return !leaksAnswer(message, others) && isSubmission(rest);
 }
 
 const DESCRIBE_OPERATION: Record<Operation["op"], string> = {
