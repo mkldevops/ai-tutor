@@ -7,6 +7,7 @@ import {
 	confidenceMomentSchema,
 	confidenceValueSchema,
 	displayNameSchema,
+	novaModeSchema,
 	PROGRAMME_SKIP_REASON_MAX,
 	programmeSettingsSchema,
 	sessionKindSchema,
@@ -212,6 +213,19 @@ export const setStudentVoiceFn = createServerFn({ method: "POST" })
 			const { actor } = await requireParent();
 			const prefs = await setStudentVoice(getServerContext().store, actor, data.studentId, data.enabled);
 			return { voice: prefs.voice === true };
+		}),
+	);
+
+export const setNovaModeFn = createServerFn({ method: "POST" })
+	.validator(z.object({ studentId: idSchema, mode: novaModeSchema }))
+	.handler(({ data }) =>
+		guard(async () => {
+			const { requireActor } = await import("./session");
+			const { getServerContext } = await import("./context");
+			const { setNovaMode } = await import("./services/family");
+			const { actor } = await requireActor();
+			const prefs = await setNovaMode(getServerContext().store, actor, data.studentId, data.mode);
+			return { mode: prefs.novaMode ?? "coach" };
 		}),
 	);
 

@@ -36,12 +36,22 @@ export const confidenceMomentSchema = z.enum(["before", "after"]);
 export type ConfidenceMoment = z.infer<typeof confidenceMomentSchema>;
 export type Confidence = { before?: number; after?: number };
 
+export const NOVA_MODES = ["coach", "quiet"] as const;
+export type NovaMode = (typeof NOVA_MODES)[number];
+export const novaModeSchema = z.enum(NOVA_MODES);
+
 export const studentPreferencesSchema = z.object({
 	readingSupport: z.boolean().default(false),
 	theme: z.enum(["calm", "bright"]).default("calm"),
 	voice: z.boolean().optional(),
+	novaMode: novaModeSchema.optional(),
 });
 export type StudentPreferences = z.infer<typeof studentPreferencesSchema>;
+
+export function novaModeOf(preferences: unknown): NovaMode {
+	if (typeof preferences !== "object" || preferences === null) return "coach";
+	return (preferences as { novaMode?: unknown }).novaMode === "quiet" ? "quiet" : "coach";
+}
 
 export const PROGRAMME_SKIP_REASON_MAX = 200;
 export const DEFAULT_PACE_TARGET = 4;

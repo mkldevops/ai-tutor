@@ -1,7 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { getObjective, getPrerequisiteCodes, LESSON_OBJECTIVES_BY_YEAR } from "#/curriculum/england-nc";
 import { hasGenerator } from "#/curriculum/generators";
-import type { CompetencyStatus, Confidence, ConfidenceMoment, SessionKind } from "#/domain/types";
+import {
+	type CompetencyStatus,
+	type Confidence,
+	type ConfidenceMoment,
+	type NovaMode,
+	novaModeOf,
+	type SessionKind,
+} from "#/domain/types";
+import { type FocusStreak, focusStreak } from "#/learning-engine/focus-streak";
 import {
 	continueToPractice,
 	currentItem,
@@ -45,6 +53,8 @@ export type SessionResponse = {
 	result: { status: CompetencyStatus; reasons: string[]; nextReviewAt: string | null } | null;
 	confidence: Confidence;
 	voice: boolean;
+	novaMode: NovaMode;
+	streak: FocusStreak;
 	timeUp: boolean;
 };
 
@@ -114,6 +124,8 @@ async function respond(
 		result,
 		confidence: session.confidence ?? {},
 		voice: student?.preferences?.voice === true,
+		novaMode: novaModeOf(student?.preferences),
+		streak: focusStreak(session.state.log, session.state.hintsShown),
 		timeUp,
 	};
 }

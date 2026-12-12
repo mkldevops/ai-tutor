@@ -1,4 +1,4 @@
-import type { StudentPreferences, YearGroup } from "#/domain/types";
+import type { NovaMode, StudentPreferences, YearGroup } from "#/domain/types";
 import type { DataStore, StudentRecord, TableName } from "../store/types";
 import { AppError, notFound } from "./errors";
 import { programmeSettingsOf } from "./programme-settings";
@@ -75,6 +75,14 @@ export async function setStudentVoice(store: DataStore, actor: Actor, studentId:
 	const preferences = { ...student.preferences, voice: enabled };
 	await store.students.update(studentId, { preferences });
 	await audit(store, actor, "student.voice", `students/${studentId}`, { enabled });
+	return preferences;
+}
+
+export async function setNovaMode(store: DataStore, actor: Actor, studentId: string, mode: NovaMode) {
+	const student = await requireStudent(store, actor, studentId);
+	const preferences = { ...student.preferences, novaMode: mode };
+	await store.students.update(studentId, { preferences });
+	await audit(store, actor, "student.nova_mode", `students/${studentId}`, { mode });
 	return preferences;
 }
 

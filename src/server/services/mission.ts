@@ -1,6 +1,7 @@
 import { getObjective } from "#/curriculum/england-nc";
 import { PROGRAMME_BY_YEAR, programmeSteps } from "#/curriculum/programme";
-import type { CompetencyStatus, Subject } from "#/domain/types";
+import { type CompetencyStatus, type NovaMode, novaModeOf, type Subject } from "#/domain/types";
+import { bestStreakOn } from "#/learning-engine/focus-streak";
 import {
 	type CompletedMission,
 	deferredReviews,
@@ -54,6 +55,8 @@ export type MissionResponse = Mission & {
 	focusDays: FocusDay[];
 	today: { id: string; code: string; title: string; kind: "lesson" | "review"; finished: boolean }[];
 	nextRecall: NextRecall | null;
+	novaMode: NovaMode;
+	bestStreakToday: number;
 };
 
 export function isExpiredSession(session: Pick<LearningSessionRecord, "createdAt" | "completedAt">, now: Date) {
@@ -102,6 +105,7 @@ export async function missionActivity(store: DataStore, studentId: string) {
 	return {
 		sessions: sessions.rows,
 		answers: courseAnswers(sessions.rows, attempts.rows),
+		attempts: attempts.rows,
 		events: missionEvents(sessions.rows, attempts.rows),
 	};
 }
@@ -239,6 +243,8 @@ export async function getMission(deps: Deps, actor: Actor, studentId: string): P
 		deferredReviews: deferredReviews(ctx.input),
 		today: todaysWork(activity.sessions, now),
 		nextRecall: nextRecall(ctx.pendingReviews, ctx.inProgramme, statuses, now, box.spent),
+		novaMode: novaModeOf(student.preferences),
+		bestStreakToday: bestStreakOn(activity.attempts, now),
 	};
 	if (!isActiveMission(mission)) return { ...mission, objective: null, ...extras };
 	const o = getObjective(mission.objectiveCode);
