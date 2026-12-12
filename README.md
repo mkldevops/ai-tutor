@@ -163,8 +163,11 @@ Key rules enforced in code:
   replays stored answers, status changes and pending reviews: spaced review pass rate, retention at the 1st, 2nd
   and 3rd review after securing, time since securing, regressions and overdue reviews. No model computes or words
   them, parent overrides are left out, and a percentage is shown only from 5 reviews (counts otherwise).
-  `secure` needs an independent set (≥5 items, ≥80 %, ≥2 item types, no hints).
-  `mastered` needs a later review (≥7 days after secure, ≥4 items, ≥80 %). A failed check gives `needs_review`.
+  `secure` needs an independent set (≥5 items, ≥80 %, ≥2 item types, ≥3 different questions, no hints).
+  `mastered` needs a later review (≥7 days after secure, ≥4 items, ≥3 different questions, ≥80 %); a review with
+  fewer different questions is ignored, not failed. A failed check gives `needs_review`. A question never repeats
+  within a mission while the generator can offer another. After two failed independent checks on a step, the next
+  lesson re-teaches its prerequisite first.
   Parents can override with a mandatory reason; the computed status and an audit event are kept.
 - **Curriculum is read-only data.** The AI agent can look objectives up but cannot change them; tool output
   and learner text are treated as untrusted data in the prompt.

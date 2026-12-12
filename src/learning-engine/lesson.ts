@@ -3,6 +3,7 @@ import { createRng, generateItem, hashSeed, supportedTypes } from "#/curriculum/
 import type { EvidenceMode, Item, ItemType, LessonPhase, PublicItem, SessionKind } from "#/domain/types";
 import { toPublicItem } from "#/domain/types";
 import { gradeResponse, isAmericanSpelling } from "./grading";
+import { questionKey } from "./mastery";
 import { misconceptionFeedback } from "./misconception-feedback";
 
 export const LESSON_SIZES = {
@@ -20,6 +21,8 @@ export type LessonLogEntry = {
 	itemType: ItemType;
 	correct: boolean;
 	hintsUsed: number;
+	prompt: string;
+	expected: string;
 };
 
 export type LessonState = {
@@ -35,8 +38,12 @@ export type LessonState = {
 	consecutiveWrong: number;
 	hintsShown: number;
 	weakPrerequisites: string[];
+	reteachPrerequisites?: string[];
+	seenQuestions?: string[];
 	log: LessonLogEntry[];
 };
+
+export const MAX_UNIQUE_ATTEMPTS = 32;
 
 export type Feedback = {
 	correct: boolean;
@@ -78,7 +85,7 @@ const modeForPhase = (phase: LessonPhase): EvidenceMode => {
 	}
 };
 
-function nextItem(state: LessonState, objectiveCode: string, difficulty: 1 | 2 | 3, type?: ItemType): Item {
+function generateAt(state: LessonState, objectiveCode: string, difficulty: 1 | 2 | 3, type?: ItemType): Item {
 	const rng = createRng(hashSeed(`${state.seed}:${state.counter}`));
 	state.counter += 1;
 	return generateItem(objectiveCode, {
@@ -87,6 +94,19 @@ function nextItem(state: LessonState, objectiveCode: string, difficulty: 1 | 2 |
 		...(type ? { type } : {}),
 		id: `${state.phase}-${state.counter}`,
 	});
+}
+
+const itemKey = (item: Item) => questionKey(item.prompt, item.answer);
+
+function nextItem(state: LessonState, objectiveCode: string, difficulty: 1 | 2 | 3, type?: ItemType): Item {
+	const seen = new Set(state.seenQuestions ?? state.items.map((i) => itemKey(i)));
+	let item = generateAt(state, objectiveCode, difficulty, type);
+	for (let tries = 1; tries < MAX_UNIQUE_ATTEMPTS && seen.has(itemKey(item)); tries++) {
+		item = generateAt(state, objectiveCode, difficulty, type);
+	}
+	seen.add(itemKey(item));
+	state.seenQuestions = [...seen];
+	return item;
 }
 
 function mixedSet(state: LessonState, count: number, difficulty: 1 | 2 | 3): Item[] {
@@ -104,9 +124,11 @@ export function startLesson(args: {
 	objectiveCode: string;
 	prerequisiteCodes: string[];
 	seed: string;
+	reteachPrerequisites?: string[];
 }): LessonState {
+	const { reteachPrerequisites = [], ...rest } = args;
 	const state: LessonState = {
-		...args,
+		...rest,
 		phase: initialPhase(args.kind),
 		items: [],
 		index: 0,
@@ -115,6 +137,10 @@ export function startLesson(args: {
 		consecutiveWrong: 0,
 		hintsShown: 0,
 		weakPrerequisites: [],
+		...(reteachPrerequisites.length > 0
+			? { reteachPrerequisites: args.prerequisiteCodes.filter((c) => reteachPrerequisites.includes(c)) }
+			: {}),
+		seenQuestions: [],
 		log: [],
 	};
 	if (args.kind === "review") {
@@ -191,7 +217,8 @@ export function requestHint(state: LessonState): { state: LessonState; hint: str
 export function continueToPractice(state: LessonState): LessonState {
 	if (state.phase !== "instruction") throw new LessonError("Not in instruction phase.");
 	const next: LessonState = { ...state, phase: "guided", index: 0, items: [], hintsShown: 0 };
-	next.items = [nextItem(next, next.objectiveCode, next.difficulty)];
+	const reteach = next.reteachPrerequisites?.[0];
+	next.items = [reteach ? nextItem(next, reteach, 1) : nextItem(next, next.objectiveCode, next.difficulty)];
 	return next;
 }
 
@@ -215,6 +242,8 @@ export function submitAnswer(
 		itemType: item.type,
 		correct,
 		hintsUsed: mode === "guided" ? state.hintsShown : 0,
+		prompt: item.prompt,
+		expected: item.answer,
 	};
 	state.log.push(entry);
 	state.hintsShown = 0;
@@ -223,8 +252,9 @@ export function submitAnswer(
 		state.index += 1;
 		if (state.index >= state.items.length) {
 			const diag = state.log.filter((l) => l.mode === "diagnostic");
-			state.weakPrerequisites = state.prerequisiteCodes.filter((code) =>
-				diag.some((l) => l.objectiveCode === code && !l.correct),
+			const reteach = state.reteachPrerequisites ?? [];
+			state.weakPrerequisites = state.prerequisiteCodes.filter(
+				(code) => reteach.includes(code) || diag.some((l) => l.objectiveCode === code && !l.correct),
 			);
 			const targetAllCorrect = diag.filter((l) => l.objectiveCode === state.objectiveCode).every((l) => l.correct);
 			state.difficulty = targetAllCorrect && state.weakPrerequisites.length === 0 ? 2 : 1;

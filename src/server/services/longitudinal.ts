@@ -65,6 +65,8 @@ export async function getStudentOutcomes(deps: Deps, actor: Actor, studentId: st
 					correct: a.correct,
 					hintsUsed: a.hintsUsed,
 					createdAt: a.createdAt,
+					prompt: a.prompt,
+					expected: a.expected,
 				})),
 				events: eventsBy.get(o.code) ?? [],
 				pending: pendingBy.get(o.code) ?? [],

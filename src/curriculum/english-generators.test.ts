@@ -149,6 +149,24 @@ describe("written answers", () => {
 		expect(gradeResponse(item("has finished"), "Has  finished.").correct).toBe(true);
 	});
 
+	it("ignores stray typing noise around a written answer", () => {
+		expect(gradeResponse(item("playful"), "playful\\").correct).toBe(true);
+		expect(gradeResponse(item("playful"), "`playful;").correct).toBe(true);
+		expect(gradeResponse(item("playful"), " /playful' ").correct).toBe(true);
+		expect(gradeResponse(item("playful"), "\\").correct).toBe(false);
+	});
+
+	it("still rejects real misspellings hidden behind typing noise", () => {
+		expect(gradeResponse(item("playful"), "playfull\\").correct).toBe(false);
+		expect(gradeResponse(item("playful"), "play-ful").correct).toBe(false);
+		expect(gradeResponse(item("Who's"), "Whos'").correct).toBe(false);
+		expect(gradeResponse(item("Who's"), "Who's\\").correct).toBe(true);
+	});
+
+	it("keeps punctuation that is part of the expected answer", () => {
+		expect(gradeResponse(item('"I am hungry," said Tom.'), "I am hungry, said Tom").correct).toBe(false);
+	});
+
 	it("keeps British –ise spelling required but recognises the American form", () => {
 		expect(gradeResponse(item("realise"), "realize").correct).toBe(false);
 		expect(isAmericanSpelling(item("realise"), "Realize.")).toBe(true);

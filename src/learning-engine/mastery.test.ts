@@ -9,7 +9,7 @@ function session(
 	mode: EvidenceMode,
 	results: boolean[],
 	at: string,
-	opts: { hints?: number; types?: ItemType[] } = {},
+	opts: { hints?: number; types?: ItemType[]; prompts?: string[] } = {},
 ): EvidenceAttempt[] {
 	const types = opts.types ?? TYPES;
 	return results.map((correct, i) => ({
@@ -19,6 +19,7 @@ function session(
 		correct,
 		hintsUsed: i === 0 ? (opts.hints ?? 0) : 0,
 		createdAt: at,
+		prompt: opts.prompts?.[i % opts.prompts.length] ?? `${id}-q${i}`,
 	}));
 }
 
@@ -104,11 +105,43 @@ describe("evaluateMastery", () => {
 				independentMinItems: 5,
 				independentMinAccuracy: 0.6,
 				independentMinItemTypes: 2,
+				minDistinctPrompts: 3,
 				guidedDevelopingAccuracy: 0.7,
 				reviewMinDelayDays: 7,
 				reviewMinItems: 4,
 				reviewMinAccuracy: 0.8,
 			}).status,
 		).toBe("secure");
+	});
+
+	it("does not secure an objective from a run that repeats too few different questions", () => {
+		const d = evaluateMastery(session("s1", "independent", ALL(6), D1, { prompts: ["round 85", "round 91"] }));
+		expect(d.status).toBe("developing");
+		expect(d.reasons.at(-1)).toContain("only 2 different questions");
+	});
+
+	it("counts the same prompt with a different answer as a different question", () => {
+		const attempts = session("s1", "independent", ALL(6), D1, { prompts: ["Which of these numbers is prime?"] }).map(
+			(a, i) => ({ ...a, expected: String(i) }),
+		);
+		expect(evaluateMastery(attempts).status).toBe("secure");
+	});
+
+	it("ignores a delayed review that repeats the same word, without demoting", () => {
+		const d = evaluateMastery([
+			...session("s1", "independent", ALL(6), D1),
+			...session("s2", "review", ALL(4), D9, { prompts: ["decode", "decode", "decode", "deflate"] }),
+		]);
+		expect(d.status).toBe("secure");
+		expect(d.reviews[0]?.result).toBe("too_thin");
+		expect(d.reasons.at(-1)).toContain("only 2 different questions");
+	});
+
+	it("still masters after a delayed review with at least three different questions", () => {
+		const d = evaluateMastery([
+			...session("s1", "independent", ALL(6), D1),
+			...session("s2", "review", ALL(4), D9, { prompts: ["decode", "deflate", "defrost"] }),
+		]);
+		expect(d.status).toBe("mastered");
 	});
 });

@@ -14,8 +14,9 @@ import {
 	submitAnswer,
 	viewLesson,
 } from "#/learning-engine/lesson";
-import { DEFAULT_POLICY, evaluateMastery, type MasteryPolicy } from "#/learning-engine/mastery";
+import { DEFAULT_POLICY, evaluateMastery, type MasteryPolicy, summariseSessions } from "#/learning-engine/mastery";
 import { isActiveMission, type Mission } from "#/learning-engine/mission";
+import { countFailedAssessments } from "#/learning-engine/programme";
 import { nextReviewDate } from "#/learning-engine/scheduling";
 import type { CompetencyRecord, DataStore, LearningSessionRecord } from "../store/types";
 import { AppError, notFound } from "./errors";
@@ -150,11 +151,22 @@ export async function startSession(
 		throw new AppError("off_programme", offProgrammeMessage(input.kind, mission.reason));
 	}
 
+	const prerequisiteCodes = getPrerequisiteCodes(input.objectiveCode);
+	const reteach =
+		input.kind === "lesson" && prerequisiteCodes.length > 0
+			? (await failedAssessmentsOn(
+					store,
+					{ studentId: student.id, familyId: student.familyId },
+					input.objectiveCode,
+					deps.policy ?? DEFAULT_POLICY,
+				)) >= RETEACH_AFTER_FAILED_CHECKS
+			: false;
 	const state = startLesson({
 		kind: input.kind,
 		objectiveCode: input.objectiveCode,
-		prerequisiteCodes: getPrerequisiteCodes(input.objectiveCode),
+		prerequisiteCodes,
 		seed: randomUUID(),
+		...(reteach ? { reteachPrerequisites: prerequisiteCodes } : {}),
 	});
 	const session = await store.learning_sessions.create({
 		familyId: actor.familyId,
@@ -167,6 +179,22 @@ export async function startSession(
 	});
 	await audit(store, actor, "session.start", `learning_sessions/${session.id}`, { kind: input.kind });
 	return respond(store, session);
+}
+
+export const RETEACH_AFTER_FAILED_CHECKS = 2;
+
+export async function failedAssessmentsOn(
+	store: DataStore,
+	scope: { studentId: string; familyId: string },
+	objectiveCode: string,
+	policy: MasteryPolicy,
+): Promise<number> {
+	const [sessions, attempts] = await Promise.all([
+		store.learning_sessions.listAll({ ...scope, objectiveCode }),
+		store.assessment_attempts.listAll({ ...scope, objectiveCode }),
+	]);
+	const completed = new Set(sessions.filter((s) => s.completedAt !== null).map((s) => s.id));
+	return countFailedAssessments(summariseSessions(attempts.filter((a) => completed.has(a.sessionId))), policy);
 }
 
 export async function getSession(deps: Deps, actor: Actor, sessionId: string) {
@@ -274,6 +302,8 @@ export async function recomputeCompetency(
 			correct: a.correct,
 			hintsUsed: a.hintsUsed,
 			createdAt: a.createdAt,
+			prompt: a.prompt,
+			expected: a.expected,
 		})),
 		deps.policy ?? DEFAULT_POLICY,
 	);

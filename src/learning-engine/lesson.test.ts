@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OBJECTIVES } from "#/curriculum/england-nc";
+import { getPrerequisiteCodes, OBJECTIVES } from "#/curriculum/england-nc";
 import { createRng, generateItem, hasGenerator, supportedTypes } from "#/curriculum/generators";
 import { gradeResponse, normaliseNumeric } from "./grading";
 import {
@@ -13,6 +13,7 @@ import {
 	submitAnswer,
 	viewLesson,
 } from "./lesson";
+import { evaluateMastery, questionKey } from "./mastery";
 
 function answerAll(state: LessonState, correct: (s: LessonState) => boolean) {
 	let s = state;
@@ -225,5 +226,129 @@ describe("extra practice", () => {
 
 	it("offers hints like guided practice", () => {
 		expect(requestHint(start()).hint).toBeTruthy();
+	});
+});
+
+const POOL_LIMITED = new Set(["EN-Y3-SP-NOUN-PREFIXES", "EN-Y3-PU-INVERTED-COMMAS", "EN-Y5-GR-POSSIBILITY"]);
+
+function runMixed(kind: "lesson" | "review", code: string, seed: string, missGuided: boolean) {
+	let s = startLesson({ kind, objectiveCode: code, prerequisiteCodes: getPrerequisiteCodes(code), seed });
+	let turn = 0;
+	while (s.phase !== "complete") {
+		if (s.phase === "instruction") {
+			s = continueToPractice(s);
+			continue;
+		}
+		const item = currentItem(s);
+		if (!item) throw new Error("no item");
+		turn += 1;
+		s = submitAnswer(s, missGuided && s.phase === "guided" && turn % 2 === 0 ? "zzz" : item.answer).state;
+	}
+	return s;
+}
+
+const repeats = (s: LessonState) => {
+	const keys = s.log.map((l) => questionKey(l.prompt, l.expected));
+	return keys.length - new Set(keys).size;
+};
+
+describe("no repeated questions within a session", () => {
+	for (const o of OBJECTIVES) {
+		it(`${o.code}: never repeats a question while the pool allows another, and a perfect run is secure`, () => {
+			for (let seed = 0; seed < 10; seed++) {
+				for (const kind of ["lesson", "review"] as const) {
+					const s = runMixed(kind, o.code, `${o.code}-${seed}`, true);
+					if (!POOL_LIMITED.has(o.code)) expect(repeats(s), `${kind} seed ${seed}`).toBe(0);
+				}
+				const perfect = runMixed("lesson", o.code, `${o.code}-${seed}`, false);
+				const evidence = perfect.log
+					.filter((e) => e.objectiveCode === o.code)
+					.map((e) => ({ ...e, sessionId: "s1", createdAt: "2026-12-01T10:00:00.000Z" }));
+				expect(evaluateMastery(evidence).status, `seed ${seed}`).toBe("secure");
+			}
+		});
+	}
+
+	it("a wrong guided answer is followed by a different question, not the same prompt", () => {
+		for (let seed = 0; seed < 30; seed++) {
+			let s = startLesson({
+				kind: "extra",
+				objectiveCode: "EN-Y5-SP-VERB-PREFIXES",
+				prerequisiteCodes: [],
+				seed: `${seed}`,
+			});
+			const first = currentItem(s);
+			if (!first) throw new Error("no item");
+			s = submitAnswer(s, "zzz").state;
+			const next = currentItem(s);
+			expect(next && questionKey(next.prompt, next.answer)).not.toBe(questionKey(first.prompt, first.answer));
+		}
+	});
+
+	it("independent checks do not reuse a question already seen in guided practice", () => {
+		for (let seed = 0; seed < 20; seed++) {
+			const s = runMixed("lesson", "EN-Y5-SP-VERB-PREFIXES", `v-${seed}`, false);
+			const guided = new Set(s.log.filter((l) => l.mode === "guided").map((l) => questionKey(l.prompt, l.expected)));
+			for (const l of s.log.filter((e) => e.mode === "independent")) {
+				expect(guided.has(questionKey(l.prompt, l.expected))).toBe(false);
+			}
+		}
+	});
+
+	it("still deduplicates a session saved before seenQuestions existed", () => {
+		const started = startLesson({
+			kind: "extra",
+			objectiveCode: "MA-Y5-PV-ROUND",
+			prerequisiteCodes: [],
+			seed: "legacy",
+		});
+		const { seenQuestions: _dropped, ...legacy } = started;
+		const first = currentItem(legacy as LessonState);
+		const s = submitAnswer(legacy as LessonState, "zzz").state;
+		const next = currentItem(s);
+		expect(first && next && questionKey(next.prompt, next.answer)).not.toBe(
+			first && questionKey(first.prompt, first.answer),
+		);
+		expect(s.seenQuestions).toHaveLength(2);
+	});
+});
+
+describe("re-teaching after repeated failed checks", () => {
+	const base = {
+		kind: "lesson" as const,
+		objectiveCode: "MA-Y5-MD-POWERS10",
+		prerequisiteCodes: ["MA-Y4-FR-DIV10-100"],
+		seed: "stuck",
+	};
+
+	function throughDiagnostic(s: LessonState) {
+		let state = s;
+		while (state.phase === "diagnostic") {
+			const item = currentItem(state);
+			if (!item) throw new Error("no item");
+			state = submitAnswer(state, item.answer).state;
+		}
+		return state;
+	}
+
+	it("re-teaches the prerequisite even when the diagnostic was all correct", () => {
+		const s = throughDiagnostic(startLesson({ ...base, reteachPrerequisites: ["MA-Y4-FR-DIV10-100"] }));
+		expect(s.phase).toBe("instruction");
+		expect(s.weakPrerequisites).toEqual(["MA-Y4-FR-DIV10-100"]);
+		expect(viewLesson(s).explanationSteps?.some((step) => step.reminder)).toBe(true);
+		const guided = continueToPractice(s);
+		expect(currentItem(guided)?.objectiveCode).toBe("MA-Y4-FR-DIV10-100");
+		expect(guided.difficulty).toBe(s.difficulty);
+	});
+
+	it("keeps the normal flow without the re-teach flag", () => {
+		const s = throughDiagnostic(startLesson(base));
+		expect(s.weakPrerequisites).toEqual([]);
+		expect(currentItem(continueToPractice(s))?.objectiveCode).toBe("MA-Y5-MD-POWERS10");
+	});
+
+	it("ignores re-teach codes that are not prerequisites of the objective", () => {
+		const s = startLesson({ ...base, reteachPrerequisites: ["MA-Y3-AS-MENTAL"] });
+		expect(s.reteachPrerequisites).toEqual([]);
 	});
 });

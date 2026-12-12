@@ -49,7 +49,7 @@ describe("getProgrammeReport", () => {
 				sessionId,
 				mode,
 				itemType: i % 2 === 0 ? "numeric" : "multiple_choice",
-				prompt: "p",
+				prompt: `p${i}`,
 				expected: "1",
 				response: i < correct ? "1" : "2",
 				correct: i < correct,
@@ -131,6 +131,20 @@ describe("getProgrammeReport", () => {
 		const passed = await getProgrammeReport({ store }, alice, sam);
 		expect(passed.position).toMatchObject({ stuck: false, failedAssessments: 0 });
 		expect(passed.toRework).toEqual([]);
+	});
+
+	it("re-teaches the prerequisite in the next lesson after two failed independent checks", async () => {
+		await placeAt(store, sam, CODE);
+		await addSession(CODE, "independent", 2);
+		const once = await startSession({ store }, alice, { studentId: sam, objectiveCode: CODE, kind: "lesson" });
+		expect((await store.learning_sessions.get(once.sessionId))?.state.reteachPrerequisites).toBeUndefined();
+		await store.learning_sessions.update(once.sessionId, { completedAt: new Date().toISOString() });
+
+		await addSession(CODE, "independent", 1);
+		const twice = await startSession({ store }, alice, { studentId: sam, objectiveCode: CODE, kind: "lesson" });
+		expect((await store.learning_sessions.get(twice.sessionId))?.state.reteachPrerequisites).toEqual([
+			"MA-Y2-AS-MENTAL",
+		]);
 	});
 
 	it("ignores an unfinished assessment when counting failures", async () => {

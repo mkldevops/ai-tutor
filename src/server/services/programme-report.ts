@@ -2,17 +2,13 @@ import { getObjective } from "#/curriculum/england-nc";
 import { PROGRAMME_BY_YEAR, programmeSteps } from "#/curriculum/programme";
 import type { CompetencyStatus, Subject, YearGroup } from "#/domain/types";
 import { type Rate, rate } from "#/learning-engine/longitudinal";
-import { DEFAULT_POLICY, type MasteryPolicy, summariseSessions } from "#/learning-engine/mastery";
+import { DEFAULT_POLICY, type MasteryPolicy } from "#/learning-engine/mastery";
 import { deferredReviews, dueReviews } from "#/learning-engine/mission";
 import { countMissions, type Pace, type PaceSession, projectPace } from "#/learning-engine/pace";
-import {
-	countFailedAssessments,
-	type ProgrammePosition,
-	programmePosition,
-	type StepPosition,
-} from "#/learning-engine/programme";
+import { type ProgrammePosition, programmePosition, type StepPosition } from "#/learning-engine/programme";
 import type { DataStore, LearningSessionRecord, StudentRecord } from "../store/types";
 import { type Actor, requireStudent } from "./family";
+import { failedAssessmentsOn } from "./learning";
 import { getStudentOutcomes, OUTCOMES_MAX_ROWS } from "./longitudinal";
 import { recentMissions } from "./mission";
 import { programmeSettingsOf } from "./programme-settings";
@@ -79,20 +75,6 @@ const reportStep = (s: StepPosition): ReportStep => ({
 	unitId: s.unitId,
 	index: s.index,
 });
-
-async function failedAssessmentsOn(
-	store: DataStore,
-	scope: { studentId: string; familyId: string },
-	objectiveCode: string,
-	policy: MasteryPolicy,
-): Promise<number> {
-	const [sessions, attempts] = await Promise.all([
-		store.learning_sessions.listAll({ ...scope, objectiveCode }),
-		store.assessment_attempts.listAll({ ...scope, objectiveCode }),
-	]);
-	const completed = new Set(sessions.filter((s) => s.completedAt !== null).map((s) => s.id));
-	return countFailedAssessments(summariseSessions(attempts.filter((a) => completed.has(a.sessionId))), policy);
-}
 
 export async function programmeStanding(
 	store: DataStore,
