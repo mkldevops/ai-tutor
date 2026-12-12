@@ -2,6 +2,7 @@ import { Client, TablesDB } from "node-appwrite";
 import { createHashEmbedder, type Embedder } from "#/knowledge/embedding";
 import { createMemoryIndex, createQdrantIndex, type VectorIndex } from "#/knowledge/vector-index";
 import { type AuthProvider, createAppwriteAuth, createMemoryAuth } from "./auth/provider";
+import { serverNow } from "./clock";
 import { type AppConfig, loadConfig } from "./config";
 import { createMemoryRateLimiter, type RateLimiter, setRateLimiter } from "./rate-limit";
 import { createAppwriteRateLimiter } from "./rate-limit-appwrite";
@@ -19,6 +20,7 @@ export type ServerContext = {
 	embedder: Embedder;
 	speechCache: SpeechCache;
 	rateLimiter: RateLimiter;
+	now: () => Date;
 };
 
 function buildIndex(config: AppConfig, embedder: Embedder): VectorIndex {
@@ -55,17 +57,19 @@ export function buildServerContext(config: AppConfig = loadConfig()): ServerCont
 			embedder,
 			speechCache: createAppwriteSpeechCache(admin),
 			rateLimiter,
+			now: () => new Date(),
 		};
 	}
 	console.warn("[ai-tutor] DATA_BACKEND=memory: data is lost on restart. Use only for development and tests.");
 	return {
 		config,
-		store: createMemoryStore(),
+		store: createMemoryStore(serverNow),
 		auth: createMemoryAuth(),
 		index,
 		embedder,
 		speechCache: createMemorySpeechCache(),
 		rateLimiter: createMemoryRateLimiter(),
+		now: serverNow,
 	};
 }
 

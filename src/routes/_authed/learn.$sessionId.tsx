@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { AnswerFeedback, AnswerSaved } from "#/components/answer-feedback";
 import { ConceptMotion } from "#/components/concept-motion";
@@ -68,7 +68,17 @@ function LessonPage() {
 	const lastSpoken = useRef<string | null>(null);
 	const lastHint = useRef<string | null>(null);
 
+	const navigate = useNavigate();
+	const landing = session.timeUp && view.phase !== "complete" && !gate && !saved;
 	useEffect(() => setSession(initial), [initial]);
+	const landed = useRef(false);
+	useEffect(() => {
+		if (!landing || landed.current) return;
+		landed.current = true;
+		speaker.stop();
+		listener.stop();
+		void navigate({ to: "/students/$studentId", params: { studentId: session.studentId } });
+	}, [landing, navigate, session.studentId, speaker, listener]);
 	useEffect(() => {
 		if (!view.item || gate || saved) return;
 		if (choicesRef.current) choicesRef.current.querySelector("button")?.focus();
@@ -428,7 +438,8 @@ function LessonPage() {
 								<div>
 									<p className="meta">Next review check</p>
 									<p className="mt-1 text-sm">
-										{formatDate(session.result.nextReviewAt)}. A short check to see what you remember then.
+										{formatDate(session.result.nextReviewAt)}. A short check to see what you remember then. Pass it and
+										this step becomes Lasting.
 									</p>
 								</div>
 							</div>

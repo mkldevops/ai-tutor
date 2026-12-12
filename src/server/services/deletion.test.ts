@@ -71,6 +71,7 @@ async function seedLearner(store: DataStore, actor: Actor, displayName: string) 
 			skips: [{ objectiveCode: OBJECTIVE, reason: "Known", byUserId: actor.userId, at: new Date().toISOString() }],
 			paceTarget: 4,
 			dailyNewStepCap: false,
+			missionMinutes: 15,
 		},
 	});
 	return student.id;

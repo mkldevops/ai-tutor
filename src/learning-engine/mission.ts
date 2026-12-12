@@ -14,12 +14,14 @@ export type Mission =
 	  }
 	| { reason: "complete"; nextReviewAt: string | null }
 	| { reason: "paused" }
-	| { reason: "done_for_today" };
+	| { reason: "done_for_today" }
+	| { reason: "time_up" };
 
 export type ActiveMission = Extract<Mission, { reason: MissionReason }>;
 
-export const isActiveMission = (mission: Mission): mission is ActiveMission =>
-	mission.reason !== "complete" && mission.reason !== "paused" && mission.reason !== "done_for_today";
+const IDLE_REASONS: ReadonlySet<Mission["reason"]> = new Set(["complete", "paused", "done_for_today", "time_up"]);
+
+export const isActiveMission = (mission: Mission): mission is ActiveMission => !IDLE_REASONS.has(mission.reason);
 
 export type OpenSession = { id: string; objectiveCode: string; kind: SessionKind; createdAt: string };
 export type PendingReview = { objectiveCode: string; dueAt: string };
@@ -36,6 +38,7 @@ export type MissionInput = {
 	paused?: boolean;
 	dailyNewStepCap?: boolean;
 	lastSecuredAt?: string | null;
+	timeUp?: boolean;
 	now: Date;
 };
 
@@ -97,9 +100,11 @@ export function todaysMission({
 	paused = false,
 	dailyNewStepCap = false,
 	lastSecuredAt = null,
+	timeUp = false,
 	now,
 }: MissionInput): Mission {
 	if (paused) return { reason: "paused" };
+	if (timeUp) return { reason: "time_up" };
 	const open = [...openSessions].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))[0];
 	if (open) {
 		return {
@@ -149,4 +154,40 @@ export function todaysMission({
 	}
 
 	return { reason: "complete", nextReviewAt: reviews[0]?.dueAt ?? null };
+}
+
+export type MissionMove = {
+	objectiveCode: string;
+	sessionKind: CourseKind;
+	dueAt: string | null;
+	sessionId: string | null;
+};
+
+export function missionMoves(input: MissionInput): MissionMove[] {
+	const mission = todaysMission(input);
+	if (!isActiveMission(mission)) return [];
+	const { position, pendingReviews, recentMissions = [], now } = input;
+	const due = dueReviews(position, pendingReviews, now);
+	const dueAtOf = (code: string) => due.find((r) => r.objectiveCode === code)?.dueAt ?? null;
+	const moves: MissionMove[] = [];
+	const add = (objectiveCode: string, sessionKind: CourseKind, sessionId: string | null = null) => {
+		if (moves.some((m) => m.objectiveCode === objectiveCode && m.sessionKind === sessionKind)) return;
+		moves.push({
+			objectiveCode,
+			sessionKind,
+			sessionId,
+			dueAt: sessionKind === "review" ? dueAtOf(objectiveCode) : null,
+		});
+	};
+	if (mission.reason === "continue") {
+		if (mission.sessionKind !== "lesson" && mission.sessionKind !== "review") return [];
+		add(mission.objectiveCode, mission.sessionKind, mission.sessionId);
+	}
+	const capped = input.dailyNewStepCap === true && securedToday(input.lastSecuredAt, now);
+	const rework = position.steps.find((s) => s.state === "to_rework");
+	const lesson = rework ?? (position.current && !capped ? position.current : null);
+	const slots = lesson ? reviewSlots(recentMissions) : due.length;
+	for (const review of due.slice(0, slots)) add(review.objectiveCode, "review");
+	if (lesson) add(lesson.objectiveCode, "lesson");
+	return moves;
 }

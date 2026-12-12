@@ -83,7 +83,7 @@ describe("lesson summary with global status and failed current-session evidence"
 		const f = await fixture();
 		const previous = await f.open();
 		expect((await f.complete(previous.id, true)).result?.status).toBe("secure");
-		vi.setSystemTime(new Date("2026-11-25T11:00:00.000Z"));
+		vi.setSystemTime(new Date("2026-11-26T11:00:00.000Z"));
 		const current = await f.open();
 		await f.expectNeutralSummary(current.id, "secure");
 		const [competency] = await f.store.student_competencies.listAll({ studentId: f.student.id, objectiveCode: CODE });

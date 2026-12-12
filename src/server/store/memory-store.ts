@@ -4,6 +4,8 @@ import type { BaseRecord, DataStore, Filter, ListOptions, NewRecord, Table, Tabl
 class MemoryTable<T extends BaseRecord> implements Table<T> {
 	private rows = new Map<string, T>();
 
+	constructor(private readonly now: () => Date = () => new Date()) {}
+
 	async get(id: string) {
 		const row = this.rows.get(id);
 		return row ? structuredClone(row) : null;
@@ -29,7 +31,7 @@ class MemoryTable<T extends BaseRecord> implements Table<T> {
 	}
 
 	async create(data: NewRecord<T>) {
-		const now = new Date().toISOString();
+		const now = this.now().toISOString();
 		const row = { ...structuredClone(data), id: randomUUID().replace(/-/g, ""), createdAt: now, updatedAt: now } as T;
 		this.rows.set(row.id, row);
 		return structuredClone(row);
@@ -38,7 +40,7 @@ class MemoryTable<T extends BaseRecord> implements Table<T> {
 	async update(id: string, patch: Partial<NewRecord<T>>) {
 		const row = this.rows.get(id);
 		if (!row) throw new Error(`Row ${id} not found`);
-		const next = { ...row, ...structuredClone(patch), updatedAt: new Date().toISOString() };
+		const next = { ...row, ...structuredClone(patch), updatedAt: this.now().toISOString() };
 		this.rows.set(id, next);
 		return structuredClone(next);
 	}
@@ -66,6 +68,6 @@ const TABLES: TableName[] = [
 	"session_messages",
 ];
 
-export function createMemoryStore(): DataStore {
-	return Object.fromEntries(TABLES.map((t) => [t, new MemoryTable()])) as unknown as DataStore;
+export function createMemoryStore(now: () => Date = () => new Date()): DataStore {
+	return Object.fromEntries(TABLES.map((t) => [t, new MemoryTable(now)])) as unknown as DataStore;
 }

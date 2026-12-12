@@ -11,3 +11,15 @@ export async function setPaceTarget(store: DataStore, actor: Actor, studentId: s
 	await audit(store, actor, "programme.pace", `students/${studentId}`, { from: current.paceTarget, to: paceTarget });
 	return programme;
 }
+
+export async function setMissionMinutes(store: DataStore, actor: Actor, studentId: string, missionMinutes: number) {
+	const student = await requireStudent(store, actor, studentId);
+	const current = programmeSettingsOf(student);
+	const programme = programmeSettingsSchema.parse({ ...current, missionMinutes });
+	await store.students.update(studentId, { programme });
+	await audit(store, actor, "programme.mission_minutes", `students/${studentId}`, {
+		from: current.missionMinutes,
+		to: missionMinutes,
+	});
+	return programme;
+}

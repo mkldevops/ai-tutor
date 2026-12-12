@@ -2,11 +2,12 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { DailyCapSettings } from "#/components/daily-cap-settings";
 import { ErrorBox, useAction } from "#/components/form";
+import { MissionTimeSettings } from "#/components/mission-time-settings";
 import { PaceSettings } from "#/components/pace-settings";
 import { requireParentArea } from "#/components/parent-gate";
 import { useProgress } from "#/components/student-progress";
 import { VoiceSettings } from "#/components/voice-settings";
-import { DEFAULT_PACE_TARGET } from "#/domain/types";
+import { DEFAULT_MISSION_MINUTES, DEFAULT_PACE_TARGET } from "#/domain/types";
 import { deleteStudentFn, exportStudentFn } from "#/server/functions";
 
 export const Route = createFileRoute("/_authed/students/$studentId/settings")({
@@ -40,6 +41,12 @@ function SettingsTab() {
 				studentId={student.id}
 				displayName={student.displayName}
 				target={student.programme?.paceTarget ?? DEFAULT_PACE_TARGET}
+			/>
+
+			<MissionTimeSettings
+				studentId={student.id}
+				displayName={student.displayName}
+				minutes={student.programme?.missionMinutes ?? DEFAULT_MISSION_MINUTES}
 			/>
 
 			<DailyCapSettings

@@ -7,6 +7,7 @@ import {
 	isActiveMission,
 	MAX_REVIEWS_BEFORE_LESSON,
 	type MissionInput,
+	missionMoves,
 	type PendingReview,
 	securedToday,
 	todaysMission,
@@ -301,5 +302,67 @@ describe("review interleaving", () => {
 		const pendingReviews = [{ objectiveCode: codes[0] as string, dueAt: daysFromNow(-1) }];
 		expect(mission({ position: all, pendingReviews, recentMissions: recent })).toMatchObject({ reason: "review" });
 		expect(deferredReviews({ position: all, pendingReviews, recentMissions: recent, now: NOW })).toBe(0);
+	});
+});
+
+describe("time box", () => {
+	it("lands the mission once today's time is spent, even with an open session or a due review", () => {
+		expect(
+			mission({
+				timeUp: true,
+				openSessions: [{ id: "s1", objectiveCode: codes[0] as string, kind: "lesson", createdAt: daysFromNow(-1) }],
+				pendingReviews: [{ objectiveCode: codes[0] as string, dueAt: daysFromNow(-2) }],
+			}),
+		).toEqual({ reason: "time_up" });
+		expect(isActiveMission({ reason: "time_up" })).toBe(false);
+	});
+
+	it("keeps paused ahead of time up", () => {
+		expect(mission({ paused: true, timeUp: true })).toEqual({ reason: "paused" });
+	});
+});
+
+describe("missionMoves", () => {
+	const moves = (input: Partial<MissionInput> = {}) =>
+		missionMoves({ position: position(), openSessions: [], pendingReviews: [], now: NOW, ...input });
+	const reviewed = position({ 0: "secure", 1: "secure", 2: "secure" });
+
+	it("lists overdue reviews oldest first, then the new step", () => {
+		const list = moves({
+			position: reviewed,
+			pendingReviews: [
+				{ objectiveCode: codes[1] as string, dueAt: daysFromNow(-3) },
+				{ objectiveCode: codes[0] as string, dueAt: daysFromNow(-10) },
+				{ objectiveCode: codes[2] as string, dueAt: daysFromNow(2) },
+			],
+		});
+		expect(list).toEqual([
+			{ objectiveCode: codes[0], sessionKind: "review", dueAt: daysFromNow(-10), sessionId: null },
+			{ objectiveCode: codes[1], sessionKind: "review", dueAt: daysFromNow(-3), sessionId: null },
+			{ objectiveCode: codes[3], sessionKind: "lesson", dueAt: null, sessionId: null },
+		]);
+	});
+
+	it("keeps the review cap so the list matches what startSession accepts", () => {
+		const pendingReviews = [0, 1, 2].map((i) => ({ objectiveCode: codes[i] as string, dueAt: daysFromNow(-5 + i) }));
+		const list = moves({ position: reviewed, pendingReviews });
+		expect(list.map((m) => m.sessionKind)).toEqual([...Array(MAX_REVIEWS_BEFORE_LESSON).fill("review"), "lesson"]);
+		expect(mission({ position: reviewed, pendingReviews })).toMatchObject({ objectiveCode: list[0]?.objectiveCode });
+	});
+
+	it("starts with the open session to resume", () => {
+		const list = moves({
+			position: reviewed,
+			openSessions: [{ id: "s1", objectiveCode: codes[3] as string, kind: "lesson", createdAt: daysFromNow(0) }],
+			pendingReviews: [{ objectiveCode: codes[0] as string, dueAt: daysFromNow(-1) }],
+		});
+		expect(list.map((m) => [m.objectiveCode, m.sessionKind, m.sessionId])).toEqual([
+			[codes[3], "lesson", "s1"],
+			[codes[0], "review", null],
+		]);
+	});
+
+	it("is empty once the mission has landed", () => {
+		expect(moves({ timeUp: true })).toEqual([]);
 	});
 });

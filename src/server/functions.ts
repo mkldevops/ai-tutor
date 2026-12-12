@@ -228,6 +228,19 @@ export const setPaceTargetFn = createServerFn({ method: "POST" })
 		}),
 	);
 
+export const setMissionMinutesFn = createServerFn({ method: "POST" })
+	.validator(z.object({ studentId: idSchema, missionMinutes: programmeSettingsSchema.shape.missionMinutes.unwrap() }))
+	.handler(({ data }) =>
+		guard(async () => {
+			const { requireParent } = await import("./session");
+			const { getServerContext } = await import("./context");
+			const { setMissionMinutes } = await import("./services/pace");
+			const { actor } = await requireParent();
+			const programme = await setMissionMinutes(getServerContext().store, actor, data.studentId, data.missionMinutes);
+			return { missionMinutes: programme.missionMinutes };
+		}),
+	);
+
 export const speakFn = createServerFn({ method: "POST" })
 	.validator(z.object({ text: z.string().min(1).max(600) }))
 	.handler(({ data }) =>
@@ -330,7 +343,8 @@ export const getMissionFn = createServerFn({ method: "GET" })
 			const { getServerContext } = await import("./context");
 			const { getMission } = await import("./services/mission");
 			const { actor } = await requireActor();
-			return getMission({ store: getServerContext().store }, actor, data.studentId);
+			const { store, now } = getServerContext();
+			return getMission({ store, now }, actor, data.studentId);
 		}),
 	);
 
@@ -449,7 +463,8 @@ export const startSessionFn = createServerFn({ method: "POST" })
 			const { getServerContext } = await import("./context");
 			const { startSession } = await import("./services/learning");
 			const { actor } = await requireActor();
-			return startSession({ store: getServerContext().store }, actor, data);
+			const { store, now } = getServerContext();
+			return startSession({ store, now }, actor, data);
 		}),
 	);
 
@@ -461,7 +476,8 @@ export const getSessionFn = createServerFn({ method: "GET" })
 			const { getServerContext } = await import("./context");
 			const { getSession } = await import("./services/learning");
 			const { actor } = await requireActor();
-			return getSession({ store: getServerContext().store }, actor, data.sessionId);
+			const { store, now } = getServerContext();
+			return getSession({ store, now }, actor, data.sessionId);
 		}),
 	);
 
@@ -485,7 +501,8 @@ export const sessionActionFn = createServerFn({ method: "POST" })
 			const { getServerContext } = await import("./context");
 			const learning = await import("./services/learning");
 			const { actor } = await requireActor();
-			const deps = { store: getServerContext().store };
+			const { store, now } = getServerContext();
+			const deps = { store, now };
 			if (data.action === "answer") return learning.answerSession(deps, actor, data.sessionId, data.response);
 			if (data.action === "hint") return learning.hintSession(deps, actor, data.sessionId);
 			if (data.action === "confidence") return learning.rateConfidence(deps, actor, data);

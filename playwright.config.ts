@@ -26,6 +26,7 @@ export default defineConfig({
 				timeout: 120_000,
 				env: {
 					DATA_BACKEND,
+					E2E_TEST_CLOCK: "1",
 					AI_ENABLED: "true",
 					AI_MODEL: "fake/tutor",
 					AI_API_KEY: "fake",

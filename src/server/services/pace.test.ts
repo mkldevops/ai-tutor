@@ -28,7 +28,7 @@ describe("setPaceTarget", () => {
 
 	it("stores the target, keeps the other settings and audits the change", async () => {
 		await store.students.update(sam, {
-			programme: { paused: true, skips: [skip], paceTarget: 4, dailyNewStepCap: false },
+			programme: { paused: true, skips: [skip], paceTarget: 4, dailyNewStepCap: false, missionMinutes: 15 },
 		});
 		await setPaceTarget(store, alice, sam, 6);
 		const student = await store.students.get(sam);
@@ -37,6 +37,7 @@ describe("setPaceTarget", () => {
 			skips: [skip],
 			paceTarget: 6,
 			dailyNewStepCap: false,
+			missionMinutes: 15,
 		});
 		const logs = await store.audit_logs.list({ familyId: alice.familyId });
 		expect(logs.find((l) => l.action === "programme.pace")).toMatchObject({
@@ -53,6 +54,7 @@ describe("setPaceTarget", () => {
 			skips: [],
 			paceTarget: 2,
 			dailyNewStepCap: false,
+			missionMinutes: 15,
 		});
 	});
 
