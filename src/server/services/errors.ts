@@ -7,6 +7,7 @@ export type AppErrorCode =
 	| "rate_limited"
 	| "off_programme"
 	| "paused"
+	| "time_up"
 	| "parent_locked";
 
 export class AppError extends Error {

@@ -3,6 +3,7 @@ import { ExtraPractice } from "#/components/extra-practice";
 import { ErrorBox, useAction } from "#/components/form";
 import type { PlanetKind } from "#/components/learning-map";
 import { LessonArt, SUBJECTS, SubjectTag } from "#/components/lesson-visual";
+import { countWord, FocusWeek, MissionLanding, MissionMoves, usedMinutes } from "#/components/mission-day";
 import { Nova } from "#/components/nova";
 import { PlanetDot } from "#/components/planet-dot";
 import { formatDate, StatusBadge } from "#/components/status";
@@ -34,13 +35,17 @@ function MissionsTab() {
 
 	return (
 		<div className="space-y-6">
-			<MissionHero
-				mission={mission}
-				name={student.displayName}
-				yearGroup={student.yearGroup}
-				pending={start.pending}
-				onStart={(code, kind) => void start.run(code, kind)}
-			/>
+			{mission.reason === "time_up" ? (
+				<MissionLanding mission={mission} name={student.displayName} />
+			) : (
+				<MissionHero
+					mission={mission}
+					name={student.displayName}
+					yearGroup={student.yearGroup}
+					pending={start.pending}
+					onStart={(code, kind) => void start.run(code, kind)}
+				/>
+			)}
 			<ErrorBox error={start.error} />
 			<CoursePath course={mission.course} name={student.displayName} />
 			<ExtraPractice
@@ -61,6 +66,7 @@ const MISSION_LABEL = {
 	complete: "Programme complete",
 	paused: "Course paused",
 	done_for_today: "New step done for today",
+	time_up: "Mission landed",
 } as const;
 
 const SETTLED: readonly StepState[] = ["done", "skipped"];
@@ -98,19 +104,39 @@ function MissionHero({
 			data-reason={mission.reason}
 			data-objective={active?.objectiveCode}
 		>
-			<Nova
-				state={active ? "ready" : mission.reason === "paused" || mission.reason === "done_for_today" ? "wave" : "proud"}
-				size={150}
-				priority
-				className="mx-auto shrink-0"
-			/>
+			<div className="mx-auto flex shrink-0 flex-col items-center gap-3">
+				<Nova
+					state={
+						active ? "ready" : mission.reason === "paused" || mission.reason === "done_for_today" ? "wave" : "proud"
+					}
+					size={150}
+					priority
+				/>
+				<FocusWeek days={mission.focusDays} />
+			</div>
 			<div className="space-y-4">
 				<div>
 					<p className="meta">{MISSION_LABEL[mission.reason]}</p>
 					<h2 id="mission-title" className="mt-1 font-display text-3xl">
 						Today with <i className="text-accent">Nova</i>
 					</h2>
+					{active && mission.moves.length > 0 && (
+						<p className="mt-1 text-soft" data-testid="mission-plan">
+							{countWord(mission.moves.length)} {mission.moves.length === 1 ? "move" : "moves"},{" "}
+							{mission.timeBox.limitMinutes} minutes.
+							{mission.moves.some((m) => m.kind === "review") && " Recalls first, then the new step."}
+						</p>
+					)}
 				</div>
+				{active && (mission.moves.length > 1 || mission.moves.some((m) => m.kind === "review")) && (
+					<MissionMoves moves={mission.moves} />
+				)}
+				{active && mission.deferredReviews > 0 && (
+					<p className="text-sm text-soft" data-testid="deferred-reviews">
+						{mission.deferredReviews} more {mission.deferredReviews === 1 ? "recall is" : "recalls are"} waiting. Nova
+						brings them in after the new step.
+					</p>
+				)}
 				{transition && (
 					<p className="text-sm text-soft" data-testid="unit-transition">
 						Unit complete: {transition.finished.title}. Next: {SUBJECTS[transition.next.subject]} ·{" "}
@@ -158,6 +184,13 @@ function MissionHero({
 							Launch mission
 						</button>
 					))}
+				{active && (
+					<p className="text-sm text-muted" data-testid="time-box-note">
+						Stops by itself at {mission.timeBox.limitMinutes} min. You can always do more after.
+						{usedMinutes(mission.timeBox.activeMs) > 0 &&
+							` ${usedMinutes(mission.timeBox.activeMs)} of ${mission.timeBox.limitMinutes} min used today.`}
+					</p>
+				)}
 			</div>
 		</section>
 	);

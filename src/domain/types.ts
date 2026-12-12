@@ -45,6 +45,8 @@ export type StudentPreferences = z.infer<typeof studentPreferencesSchema>;
 
 export const PROGRAMME_SKIP_REASON_MAX = 200;
 export const DEFAULT_PACE_TARGET = 4;
+export const DEFAULT_MISSION_MINUTES = 15;
+export const MISSION_MINUTES_OPTIONS = [5, 10, 15, 20, 25, 30, 45, 60] as const;
 
 export const programmeSkipSchema = z.object({
 	objectiveCode: z.string().min(1).max(40),
@@ -59,6 +61,7 @@ export const programmeSettingsSchema = z.object({
 	skips: z.array(programmeSkipSchema).max(50).default([]),
 	paceTarget: z.number().int().min(1).max(14).default(DEFAULT_PACE_TARGET),
 	dailyNewStepCap: z.boolean().default(false),
+	missionMinutes: z.number().int().min(5).max(60).default(DEFAULT_MISSION_MINUTES),
 });
 export type ProgrammeSettings = z.infer<typeof programmeSettingsSchema>;
 

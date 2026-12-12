@@ -3,14 +3,18 @@ import { PROGRAMME_BY_YEAR, programmeSteps } from "#/curriculum/programme";
 import type { CompetencyStatus, Subject } from "#/domain/types";
 import {
 	type CompletedMission,
+	deferredReviews,
 	isActiveMission,
 	MISSION_HISTORY_WINDOW,
 	type Mission,
+	type MissionInput,
+	missionMoves,
 	todaysMission,
 } from "#/learning-engine/mission";
 import { type ProgrammePosition, programmePosition, type StepState } from "#/learning-engine/programme";
+import { type TimeBox, timeBox, utcDay } from "#/learning-engine/time-box";
 import { LESSON_EXPIRY_DAYS } from "../config";
-import type { DataStore, LearningSessionRecord, StudentRecord } from "../store/types";
+import type { AttemptRecord, DataStore, LearningSessionRecord, StudentRecord } from "../store/types";
 import { type Actor, requireStudent } from "./family";
 import { programmeSettingsOf } from "./programme-settings";
 
@@ -28,9 +32,28 @@ export type CourseUnit = { id: string; title: string; subject: Subject; steps: C
 
 export type Course = { units: CourseUnit[]; done: number; total: number };
 
+export type MissionMoveView = {
+	code: string;
+	title: string;
+	subject: Subject;
+	kind: "lesson" | "review";
+	dueAt: string | null;
+	waitingDays: number | null;
+};
+
+export type FocusDay = { date: string; label: string; focused: boolean; today: boolean };
+
+export type NextRecall = { code: string; title: string; at: string; status: CompetencyStatus };
+
 export type MissionResponse = Mission & {
 	objective: { code: string; title: string; subject: Subject; strand: string } | null;
 	course: Course;
+	moves: MissionMoveView[];
+	deferredReviews: number;
+	timeBox: Pick<TimeBox, "limitMinutes" | "activeMs" | "spent" | "reason">;
+	focusDays: FocusDay[];
+	today: { id: string; code: string; title: string; kind: "lesson" | "review"; finished: boolean }[];
+	nextRecall: NextRecall | null;
 };
 
 export function isExpiredSession(session: Pick<LearningSessionRecord, "createdAt" | "completedAt">, now: Date) {
@@ -47,19 +70,80 @@ export async function recentMissions(
 }
 
 const SECURED_HISTORY_WINDOW = 50;
+const DAY_MS = 24 * 60 * 60_000;
+export const ACTIVITY_SESSION_WINDOW = 100;
+export const ACTIVITY_ATTEMPT_WINDOW = 400;
+
+type ActivitySession = Pick<LearningSessionRecord, "id" | "kind" | "createdAt" | "updatedAt" | "completedAt">;
+
+type ActivityAttempt = Pick<AttemptRecord, "sessionId" | "createdAt">;
+
+const courseSessionIds = (sessions: readonly ActivitySession[]) =>
+	new Set(sessions.filter((s) => s.kind !== "extra").map((s) => s.id));
+
+export function courseAnswers(sessions: readonly ActivitySession[], attempts: readonly ActivityAttempt[]): string[] {
+	const course = courseSessionIds(sessions);
+	return attempts.filter((a) => course.has(a.sessionId)).map((a) => a.createdAt);
+}
+
+export function missionEvents(sessions: readonly ActivitySession[], attempts: readonly ActivityAttempt[]): string[] {
+	const course = courseSessionIds(sessions);
+	return [
+		...sessions.filter((s) => course.has(s.id)).flatMap((s) => [s.createdAt, s.updatedAt]),
+		...courseAnswers(sessions, attempts),
+	];
+}
+
+export async function missionActivity(store: DataStore, studentId: string) {
+	const [sessions, attempts] = await Promise.all([
+		store.learning_sessions.listLatest({ studentId }, ACTIVITY_SESSION_WINDOW),
+		store.assessment_attempts.listLatest({ studentId }, ACTIVITY_ATTEMPT_WINDOW),
+	]);
+	return {
+		sessions: sessions.rows,
+		answers: courseAnswers(sessions.rows, attempts.rows),
+		events: missionEvents(sessions.rows, attempts.rows),
+	};
+}
+
+export async function missionTimeBox(
+	store: DataStore,
+	student: Pick<StudentRecord, "id" | "programme">,
+	now: Date,
+): Promise<TimeBox> {
+	const { events } = await missionActivity(store, student.id);
+	return timeBox(events, now, programmeSettingsOf(student).missionMinutes);
+}
+
+const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+export function focusWeek(answeredAt: readonly string[], now: Date): FocusDay[] {
+	const focused = new Set(answeredAt.map((at) => utcDay(new Date(at))));
+	const today = utcDay(now);
+	return Array.from({ length: 7 }, (_, i) => {
+		const day = new Date(now.getTime() - (6 - i) * DAY_MS);
+		const date = utcDay(day);
+		return { date, label: WEEKDAY[day.getUTCDay()] as string, focused: focused.has(date), today: date === today };
+	});
+}
+
+const waitingDays = (dueAt: string | null, now: Date) =>
+	dueAt === null ? null : Math.max(0, Math.floor((now.getTime() - Date.parse(dueAt)) / DAY_MS));
 const ADVANCED: ReadonlySet<CompetencyStatus> = new Set(["secure", "mastered"]);
 
 type MissionStudent = Pick<StudentRecord, "id" | "yearGroup" | "programme">;
 
 async function missionContext(store: DataStore, student: MissionStudent, now: Date) {
-	const [competencies, pendingReviews, openSessions, recent, secured] = await Promise.all([
+	const [competencies, pendingReviews, openSessions, recent, secured, activity] = await Promise.all([
 		store.student_competencies.listAll({ studentId: student.id }),
 		store.revision_schedules.listAll({ studentId: student.id, status: "pending" }),
 		store.learning_sessions.listAll({ studentId: student.id, completedAt: null }),
 		recentMissions(store, student),
 		store.mastery_events.listLatest({ studentId: student.id }, SECURED_HISTORY_WINDOW),
+		missionActivity(store, student.id),
 	]);
 	const settings = programmeSettingsOf(student);
+	const box = timeBox(activity.events, now, settings.missionMinutes);
 	const skipped = new Set(settings.skips.map((s) => s.objectiveCode));
 	const steps = programmeSteps(student.yearGroup);
 	const position = programmePosition(steps, competencies, skipped);
@@ -75,7 +159,7 @@ async function missionContext(store: DataStore, student: MissionStudent, now: Da
 		.map((e) => e.createdAt)
 		.sort()
 		.at(-1);
-	const mission = todaysMission({
+	const input: MissionInput = {
 		position,
 		openSessions: openSessions.filter(
 			(s) => s.kind !== "extra" && !skipped.has(s.objectiveCode) && !isExpiredSession(s, now),
@@ -85,10 +169,12 @@ async function missionContext(store: DataStore, student: MissionStudent, now: Da
 		paused: settings.paused,
 		dailyNewStepCap: settings.dailyNewStepCap,
 		lastSecuredAt: lastSecuredAt ?? null,
+		timeUp: box.spent,
 		now,
-	});
+	};
+	const mission = todaysMission(input);
 	const statuses = new Map(competencies.map((c) => [c.objectiveCode, c.status]));
-	return { mission, position, statuses };
+	return { mission, position, statuses, input, box, activity, pendingReviews, inProgramme };
 }
 
 export async function missionFor(
@@ -131,13 +217,70 @@ function courseOf(
 
 export async function getMission(deps: Deps, actor: Actor, studentId: string): Promise<MissionResponse> {
 	const student = await requireStudent(deps.store, actor, studentId);
-	const { mission, position, statuses } = await missionContext(deps.store, student, deps.now?.() ?? new Date());
+	const now = deps.now?.() ?? new Date();
+	const ctx = await missionContext(deps.store, student, now);
+	const { mission, position, statuses, box, activity } = ctx;
 	const course = courseOf(student.yearGroup, position, statuses);
-	if (!isActiveMission(mission)) return { ...mission, objective: null, course };
+	const extras = {
+		course,
+		moves: missionMoves(ctx.input).map((m) => {
+			const o = getObjective(m.objectiveCode);
+			return {
+				code: m.objectiveCode,
+				title: o?.title ?? m.objectiveCode,
+				subject: o?.subject ?? "maths",
+				kind: m.sessionKind,
+				dueAt: m.dueAt,
+				waitingDays: waitingDays(m.dueAt, now),
+			};
+		}),
+		timeBox: { limitMinutes: box.limitMinutes, activeMs: box.activeMs, spent: box.spent, reason: box.reason },
+		focusDays: focusWeek(activity.answers, now),
+		deferredReviews: deferredReviews(ctx.input),
+		today: todaysWork(activity.sessions, now),
+		nextRecall: nextRecall(ctx.pendingReviews, ctx.inProgramme, statuses, now, box.spent),
+	};
+	if (!isActiveMission(mission)) return { ...mission, objective: null, ...extras };
 	const o = getObjective(mission.objectiveCode);
 	return {
 		...mission,
 		objective: o ? { code: o.code, title: o.title, subject: o.subject, strand: o.strand } : null,
-		course,
+		...extras,
+	};
+}
+
+function todaysWork(sessions: readonly (ActivitySession & { objectiveCode: string })[], now: Date) {
+	const day = utcDay(now);
+	return sessions
+		.filter((s) => s.kind !== "extra" && utcDay(new Date(s.updatedAt)) === day)
+		.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+		.map((s) => ({
+			id: s.id,
+			code: s.objectiveCode,
+			title: getObjective(s.objectiveCode)?.title ?? s.objectiveCode,
+			kind: s.kind === "review" ? ("review" as const) : ("lesson" as const),
+			finished: s.completedAt !== null,
+		}));
+}
+
+function nextRecall(
+	pending: readonly { objectiveCode: string; dueAt: string }[],
+	inProgramme: ReadonlySet<string>,
+	statuses: ReadonlyMap<string, CompetencyStatus>,
+	now: Date,
+	dayClosed: boolean,
+): NextRecall | null {
+	const [first] = pending
+		.filter((r) => inProgramme.has(r.objectiveCode))
+		.sort((a, b) => a.dueAt.localeCompare(b.dueAt) || a.objectiveCode.localeCompare(b.objectiveCode));
+	if (!first) return null;
+	const tomorrow = new Date(`${utcDay(new Date(now.getTime() + DAY_MS))}T00:00:00.000Z`);
+	const floor = dayClosed ? tomorrow.getTime() : now.getTime();
+	const at = new Date(Math.max(Date.parse(first.dueAt), floor)).toISOString();
+	return {
+		code: first.objectiveCode,
+		title: getObjective(first.objectiveCode)?.title ?? first.objectiveCode,
+		at,
+		status: statuses.get(first.objectiveCode) ?? "not_started",
 	};
 }

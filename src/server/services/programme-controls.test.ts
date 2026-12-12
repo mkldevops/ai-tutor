@@ -188,7 +188,9 @@ describe("programme controls", () => {
 			byUserId: alice.userId,
 			at: NOW.toISOString(),
 		}));
-		await store.students.update(sam, { programme: { paused: false, skips, paceTarget: 4, dailyNewStepCap: false } });
+		await store.students.update(sam, {
+			programme: { paused: false, skips, paceTarget: 4, dailyNewStepCap: false, missionMinutes: 15 },
+		});
 		await expect(
 			skipProgrammeStep(deps(), alice, { studentId: sam, objectiveCode: FIRST, reason: "Known" }),
 		).rejects.toMatchObject({ code: "invalid" });

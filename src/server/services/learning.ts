@@ -24,11 +24,12 @@ import {
 import { isActiveMission, type Mission } from "#/learning-engine/mission";
 import { countFailedAssessments } from "#/learning-engine/programme";
 import { nextReviewDate } from "#/learning-engine/scheduling";
+import { spentBeforeLastEvent, timeBox } from "#/learning-engine/time-box";
 import type { CompetencyRecord, DataStore, LearningSessionRecord } from "../store/types";
 import { AppError, notFound } from "./errors";
 import { type Actor, audit, requireStudent } from "./family";
 import { objectiveHistory } from "./history";
-import { isExpiredSession, isReachedStep, missionFor } from "./mission";
+import { isExpiredSession, isReachedStep, missionActivity, missionFor, missionTimeBox } from "./mission";
 import { learningOutcomes } from "./outcomes";
 import { programmeSettingsOf } from "./programme-settings";
 
@@ -44,6 +45,7 @@ export type SessionResponse = {
 	result: { status: CompetencyStatus; reasons: string[]; nextReviewAt: string | null } | null;
 	confidence: Confidence;
 	voice: boolean;
+	timeUp: boolean;
 };
 
 type Deps = { store: DataStore; now?: () => Date; policy?: MasteryPolicy };
@@ -74,7 +76,9 @@ async function requireOpenSession(store: DataStore, actor: Actor, sessionId: str
 async function respond(
 	store: DataStore,
 	session: LearningSessionRecord,
+	now: Date,
 	extra: Partial<Pick<SessionResponse, "feedback" | "hint">> = {},
+	knownEvents?: readonly string[],
 ): Promise<SessionResponse> {
 	const objective = getObjective(session.objectiveCode);
 	if (!objective) throw notFound("Objective");
@@ -89,6 +93,12 @@ async function respond(
 		result = comp ? { status: comp.status, reasons: comp.reasons, nextReviewAt: review?.dueAt ?? null } : null;
 	}
 	const student = await store.students.get(session.studentId);
+	const timeUp =
+		student !== null && session.kind !== "extra" && session.phase !== "complete"
+			? knownEvents
+				? timeBox(knownEvents, now, programmeSettingsOf(student).missionMinutes).spent
+				: (await missionTimeBox(store, student, now)).spent
+			: false;
 	return {
 		sessionId: session.id,
 		studentId: session.studentId,
@@ -104,6 +114,7 @@ async function respond(
 		result,
 		confidence: session.confidence ?? {},
 		voice: student?.preferences?.voice === true,
+		timeUp,
 	};
 }
 
@@ -112,8 +123,22 @@ async function getCompetency(store: DataStore, studentId: string, objectiveCode:
 	return comp ?? null;
 }
 
+async function requireTimeLeft(store: DataStore, session: LearningSessionRecord, now: Date) {
+	if (session.kind === "extra") return undefined;
+	const student = await store.students.get(session.studentId);
+	if (!student) throw notFound("Student");
+	const { events } = await missionActivity(store, student.id);
+	if (spentBeforeLastEvent(events, now, programmeSettingsOf(student).missionMinutes)) {
+		throw new AppError("time_up", TIME_UP_MESSAGE);
+	}
+	return events;
+}
+
+const TIME_UP_MESSAGE = "Today's mission time is up. Extra practice is still open.";
+
 function offProgrammeMessage(kind: SessionKind, reason: Mission["reason"]): string {
 	if (kind === "extra") return "Extra practice is only open on steps you have reached.";
+	if (reason === "time_up") return TIME_UP_MESSAGE;
 	if (reason === "done_for_today") return "Today's new step is done. The next one opens tomorrow.";
 	return "Nova has a different mission ready for today.";
 }
@@ -141,7 +166,7 @@ export async function startSession(
 	)
 		.filter((s) => s.kind === input.kind && !isExpiredSession(s, now))
 		.at(-1);
-	if (open) return respond(store, open);
+	if (open) return respond(store, open, now);
 
 	const { mission, position } = await missionFor(store, student, now);
 	const onProgramme =
@@ -184,7 +209,7 @@ export async function startSession(
 		completedAt: null,
 	});
 	await audit(store, actor, "session.start", `learning_sessions/${session.id}`, { kind: input.kind });
-	return respond(store, session);
+	return respond(store, session, now);
 }
 
 export const RETEACH_AFTER_FAILED_CHECKS = 2;
@@ -204,7 +229,7 @@ export async function failedAssessmentsOn(
 }
 
 export async function getSession(deps: Deps, actor: Actor, sessionId: string) {
-	return respond(deps.store, await requireSession(deps.store, actor, sessionId));
+	return respond(deps.store, await requireSession(deps.store, actor, sessionId), deps.now?.() ?? new Date());
 }
 
 function wrapLesson<T>(fn: () => T): T {
@@ -228,24 +253,25 @@ export async function continueSession(deps: Deps, actor: Actor, sessionId: strin
 	const now = deps.now?.() ?? new Date();
 	const session = await requireOpenSession(deps.store, actor, sessionId, now);
 	const state = wrapLesson(() => continueToPractice(session.state));
-	return respond(deps.store, await saveState(deps.store, session, state, now));
+	return respond(deps.store, await saveState(deps.store, session, state, now), now);
 }
 
 export async function hintSession(deps: Deps, actor: Actor, sessionId: string) {
 	const now = deps.now?.() ?? new Date();
 	const session = await requireOpenSession(deps.store, actor, sessionId, now);
 	const { state, hint } = wrapLesson(() => requestHint(session.state));
-	return respond(deps.store, await saveState(deps.store, session, state, now), { hint });
+	return respond(deps.store, await saveState(deps.store, session, state, now), now, { hint });
 }
 
 export async function answerSession(deps: Deps, actor: Actor, sessionId: string, response: string) {
 	const { store } = deps;
 	const now = deps.now?.() ?? new Date();
 	const session = await requireOpenSession(store, actor, sessionId, now);
+	const events = await requireTimeLeft(store, session, now);
 	const item = currentItem(session.state);
 	const { state, entry, feedback } = wrapLesson(() => submitAnswer(session.state, response));
 	if (!item) throw new AppError("invalid", "No question is waiting for an answer.");
-	await store.assessment_attempts.create({
+	const attempt = await store.assessment_attempts.create({
 		familyId: session.familyId,
 		studentId: session.studentId,
 		objectiveCode: entry.objectiveCode,
@@ -270,7 +296,7 @@ export async function answerSession(deps: Deps, actor: Actor, sessionId: string,
 		}
 		await recomputeCompetency(deps, session.familyId, session.studentId, session.objectiveCode, now);
 	}
-	return respond(store, saved, { feedback });
+	return respond(store, saved, now, { feedback }, events && [...events, attempt.createdAt, saved.updatedAt]);
 }
 
 const CONFIDENCE_PHASES: Record<ConfidenceMoment, string[]> = {
@@ -283,12 +309,13 @@ export async function rateConfidence(
 	actor: Actor,
 	input: { sessionId: string; moment: ConfidenceMoment; value: number },
 ) {
-	const session = await requireOpenSession(deps.store, actor, input.sessionId, deps.now?.() ?? new Date());
+	const now = deps.now?.() ?? new Date();
+	const session = await requireOpenSession(deps.store, actor, input.sessionId, now);
 	if (!CONFIDENCE_PHASES[input.moment].includes(session.phase)) {
 		throw new AppError("invalid", `Confidence "${input.moment}" cannot be recorded at this point of the mission.`);
 	}
 	const confidence = { ...session.confidence, [input.moment]: input.value };
-	return respond(deps.store, await deps.store.learning_sessions.update(session.id, { confidence }));
+	return respond(deps.store, await deps.store.learning_sessions.update(session.id, { confidence }), now);
 }
 
 export async function recomputeCompetency(

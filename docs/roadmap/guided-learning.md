@@ -236,6 +236,32 @@ freedom; M4 adds control and pace. 18 stories.
   and a projected end date; optional daily cap of one new step.
 - Acceptance: pure-function tests for the projection; no nagging copy on the child surface.
 
+**4.5 `feat(missions): time-boxed mission with overdue reviews first`** — M · shipped for #114
+- Goal: short daily sittings, reviews never left waiting behind new content.
+- Evidence: one Year 5 sitting ran 66 minutes over 4 sessions and ended at 33% on the last check; on 12 Dec 2026
+  the same learner worked 1h40 over 7 sessions, the rounding lesson alone took an hour with 10–15 minute pauses, and
+  a last session started at 12:13 showed fatigue errors.
+- Rule (`learning-engine/time-box.ts`), per UTC day, over course activity only (session start and last update,
+  answers; extra practice is not counted):
+  - **Sitting**: a run of events with no gap of 30 minutes or more. A learner who comes back later the same day
+    starts a new sitting.
+  - **Active time** = sum of the gaps between consecutive events over the whole day, each gap capped at 2 minutes;
+    a gap of 30 minutes or more (between sittings) counts as zero.
+  - **Wall time** = time since the first event of the current sitting.
+  - The mission closes when active time reaches the learner's `missionMinutes` (programme setting, default 15,
+    5–60), or when wall time in the current sitting reaches twice that (30 minutes by default). One long sitting
+    with 10–15 minute pauses therefore still stops; 5 minutes at 08:00 and a return at 18:00 leaves 10 minutes.
+  - The item on screen can always be finished: an answer is refused (`time_up`) only if the box was already
+    spent at the previous event. The session stays open (no completion, no mastery recompute) and resumes the next
+    day.
+- Surfaces: the home lists today's moves in the order `startSession` accepts (resume, due reviews within the
+  review cap with "Waiting N days", then the new step); when the box is spent the home shows the landing ("Mission
+  landed · N min", what was done today, next recall and what passing it unlocks, focus days of the last 7 days,
+  a focus day being one with at least one answered course item);
+  the parent sets the length in Settings behind the parent PIN.
+- Test seam: `E2E_TEST_CLOCK=1` with the memory backend enables `POST /api/test-clock` to move the server clock
+  forward in Playwright. It is refused (404) otherwise.
+
 ## 5. Risks and out of scope
 
 **Risks**

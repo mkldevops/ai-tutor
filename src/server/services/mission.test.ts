@@ -77,8 +77,8 @@ describe("getMission", () => {
 		await openLegacySession(store, english, "EN-Y3-GR-PRESENT-PERFECT");
 		await completeLesson(store, alice, maths, "MA-Y3-AS-MENTAL");
 		await completeLesson(store, alice, english, "EN-Y3-GR-PRESENT-PERFECT");
-		const { course: _a, ...a } = await getMission(at(0), alice, maths);
-		const { course: _b, ...b } = await getMission(at(0), alice, english);
+		const { course: _a, today: _ta, timeBox: _xa, nextRecall: _ra, ...a } = await getMission(at(0), alice, maths);
+		const { course: _b, today: _tb, timeBox: _xb, nextRecall: _rb, ...b } = await getMission(at(0), alice, english);
 		expect(a).toEqual(b);
 		expect(a).toMatchObject({ reason: "current", objectiveCode: "EN-Y3-SP-PREFIXES" });
 	});

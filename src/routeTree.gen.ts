@@ -17,6 +17,7 @@ import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
 import { Route as AuthedKnowledgeRouteImport } from './routes/_authed/knowledge'
 import { Route as AuthedSettingsRouteImport } from './routes/_authed/settings'
 import { Route as AuthedUnlockRouteImport } from './routes/_authed/unlock'
+import { Route as ApiTestClockRouteImport } from './routes/api/test-clock'
 import { Route as ApiTutorChatRouteImport } from './routes/api/tutor-chat'
 import { Route as AuthedLearnSessionIdRouteImport } from './routes/_authed/learn.$sessionId'
 import { Route as AuthedPrintStudentIdRouteImport } from './routes/_authed/print.$studentId'
@@ -65,6 +66,11 @@ const AuthedUnlockRoute = AuthedUnlockRouteImport.update({
   id: '/unlock',
   path: '/unlock',
   getParentRoute: () => AuthedRoute,
+} as any)
+const ApiTestClockRoute = ApiTestClockRouteImport.update({
+  id: '/api/test-clock',
+  path: '/api/test-clock',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiTutorChatRoute = ApiTutorChatRouteImport.update({
   id: '/api/tutor-chat',
@@ -125,6 +131,7 @@ export interface FileRoutesByFullPath {
   '/knowledge': typeof AuthedKnowledgeRoute
   '/settings': typeof AuthedSettingsRoute
   '/unlock': typeof AuthedUnlockRoute
+  '/api/test-clock': typeof ApiTestClockRoute
   '/api/tutor-chat': typeof ApiTutorChatRoute
   '/learn/$sessionId': typeof AuthedLearnSessionIdRoute
   '/print/$studentId': typeof AuthedPrintStudentIdRoute
@@ -143,6 +150,7 @@ export interface FileRoutesByTo {
   '/knowledge': typeof AuthedKnowledgeRoute
   '/settings': typeof AuthedSettingsRoute
   '/unlock': typeof AuthedUnlockRoute
+  '/api/test-clock': typeof ApiTestClockRoute
   '/api/tutor-chat': typeof ApiTutorChatRoute
   '/learn/$sessionId': typeof AuthedLearnSessionIdRoute
   '/print/$studentId': typeof AuthedPrintStudentIdRoute
@@ -162,6 +170,7 @@ export interface FileRoutesById {
   '/_authed/knowledge': typeof AuthedKnowledgeRoute
   '/_authed/settings': typeof AuthedSettingsRoute
   '/_authed/unlock': typeof AuthedUnlockRoute
+  '/api/test-clock': typeof ApiTestClockRoute
   '/api/tutor-chat': typeof ApiTutorChatRoute
   '/_authed/learn/$sessionId': typeof AuthedLearnSessionIdRoute
   '/_authed/print/$studentId': typeof AuthedPrintStudentIdRoute
@@ -182,6 +191,7 @@ export interface FileRouteTypes {
     | '/knowledge'
     | '/settings'
     | '/unlock'
+    | '/api/test-clock'
     | '/api/tutor-chat'
     | '/learn/$sessionId'
     | '/print/$studentId'
@@ -200,6 +210,7 @@ export interface FileRouteTypes {
     | '/knowledge'
     | '/settings'
     | '/unlock'
+    | '/api/test-clock'
     | '/api/tutor-chat'
     | '/learn/$sessionId'
     | '/print/$studentId'
@@ -218,6 +229,7 @@ export interface FileRouteTypes {
     | '/_authed/knowledge'
     | '/_authed/settings'
     | '/_authed/unlock'
+    | '/api/test-clock'
     | '/api/tutor-chat'
     | '/_authed/learn/$sessionId'
     | '/_authed/print/$studentId'
@@ -234,6 +246,7 @@ export interface RootRouteChildren {
   AuthedRoute: typeof AuthedRouteWithChildren
   LoginRoute: typeof LoginRoute
   SignupRoute: typeof SignupRoute
+  ApiTestClockRoute: typeof ApiTestClockRoute
   ApiTutorChatRoute: typeof ApiTutorChatRoute
 }
 
@@ -294,6 +307,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/unlock'
       preLoaderRoute: typeof AuthedUnlockRouteImport
       parentRoute: typeof AuthedRoute
+    }
+    '/api/test-clock': {
+      id: '/api/test-clock'
+      path: '/api/test-clock'
+      fullPath: '/api/test-clock'
+      preLoaderRoute: typeof ApiTestClockRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/tutor-chat': {
       id: '/api/tutor-chat'
@@ -412,6 +432,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthedRoute: AuthedRouteWithChildren,
   LoginRoute: LoginRoute,
   SignupRoute: SignupRoute,
+  ApiTestClockRoute: ApiTestClockRoute,
   ApiTutorChatRoute: ApiTutorChatRoute,
 }
 export const routeTree = rootRouteImport
