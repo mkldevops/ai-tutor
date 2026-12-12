@@ -52,6 +52,7 @@ const OPPOSITE: Record<Operation["op"], RegExp> = {
 	"÷": new RegExp(String.raw`(?:×|\*|\bx\b|\bmultipl\w*|\btimes)(?:\s+${DIGITS})?(?:\s+by)?\s*(${DIGITS})`, "g"),
 };
 const OTHER_QUESTION = /\b(?:before|previous|last|earlier|other)\b/;
+const HYPOTHETICAL = /\b(?:would|could|if|opposite|undo|instead of|rather than)\b/;
 const NEGATED = /(?:\bnot|\bnever|n't)\s+(?:\w+\s+)?$/;
 const CLAIMS = new RegExp(
 	String.raw`(\bnot\s+|\bnever\s+|n't\s+)?(?:=|\b(?:becomes|turns into|changes to|goes to|gives?|makes?|equals|gets?|is)\b)\s*(${DIGITS})`,
@@ -68,6 +69,7 @@ const clauseBefore = (text: string, index: number) =>
 		.slice(0, index)
 		.split(/[;:,]|\bbut\b/)
 		.at(-1) ?? "";
+const clauseAfter = (text: string, index: number) => text.slice(index).split(/[;:,.]|\bbut\b/)[0] ?? "";
 
 export function contradictsOperation(sentence: string, operation: Operation): boolean {
 	const text = normalise(sentence);
@@ -78,7 +80,14 @@ export function contradictsOperation(sentence: string, operation: Operation): bo
 		if (!same(inverse, result) && claimsInverse) return true;
 		const flipped = [...text.matchAll(OPPOSITE[op])].some((m) => {
 			const clause = clauseBefore(text, m.index);
-			return same(Number(m[1]), right) && !NEGATED.test(clause) && !OTHER_QUESTION.test(clause);
+			const after = clauseAfter(text, m.index + m[0].length);
+			return (
+				same(Number(m[1]), right) &&
+				!NEGATED.test(clause) &&
+				!OTHER_QUESTION.test(clause) &&
+				!HYPOTHETICAL.test(clause) &&
+				!HYPOTHETICAL.test(after)
+			);
 		});
 		if (flipped) return true;
 	}

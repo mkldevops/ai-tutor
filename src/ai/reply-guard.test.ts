@@ -69,6 +69,7 @@ describe("contradictsOperation", () => {
 		expect(contradictsOperation("72 ÷ 1,000 = 0.072, so move the digits right.", times)).toBe(true);
 		expect(contradictsOperation("72 becomes 720.", times)).toBe(true);
 		expect(contradictsOperation("Do not worry; this question is dividing by 1000.", times)).toBe(true);
+		expect(contradictsOperation("We need to divide 72 by 1000.", times)).toBe(true);
 	});
 
 	it("allows the place count in the method for a factor of 10", () => {
@@ -90,6 +91,8 @@ describe("contradictsOperation", () => {
 			"What happens to 72 when it gets bigger?",
 			"Multiplying by 1,000 will not give 0.072.",
 			"It isn't dividing by 1000.",
+			"Dividing by 1,000 would make it smaller.",
+			"If you divided by 1000, the number would get smaller.",
 			"72 becomes 720 after multiplying by 10; then multiply by 100.",
 		]) {
 			expect(contradictsOperation(sentence, times)).toBe(false);
