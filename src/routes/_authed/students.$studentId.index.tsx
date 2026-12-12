@@ -5,13 +5,14 @@ import type { PlanetKind } from "#/components/learning-map";
 import { LessonArt, SUBJECTS, SubjectTag } from "#/components/lesson-visual";
 import { countWord, FocusWeek, MissionLanding, MissionMoves, usedMinutes } from "#/components/mission-day";
 import { Nova } from "#/components/nova";
+import { NovaModeSwitch } from "#/components/nova-quiet";
 import { PlanetDot } from "#/components/planet-dot";
 import { formatDate, StatusBadge } from "#/components/status";
 import { useProgress } from "#/components/student-progress";
-import type { SessionKind } from "#/domain/types";
+import type { NovaMode, SessionKind } from "#/domain/types";
 import { isActiveMission } from "#/learning-engine/mission";
 import type { StepState } from "#/learning-engine/programme";
-import { getMissionFn, startSessionFn } from "#/server/functions";
+import { getMissionFn, setNovaModeFn, startSessionFn } from "#/server/functions";
 import type { Course, CourseStep, CourseUnit, MissionResponse } from "#/server/services/mission";
 
 export const Route = createFileRoute("/_authed/students/$studentId/")({
@@ -33,6 +34,11 @@ function MissionsTab() {
 		}
 	});
 
+	const setMode = useAction(async (mode: NovaMode) => {
+		await setNovaModeFn({ data: { studentId: student.id, mode } });
+		await router.invalidate();
+	});
+
 	return (
 		<div className="space-y-6">
 			{mission.reason === "time_up" ? (
@@ -44,9 +50,12 @@ function MissionsTab() {
 					yearGroup={student.yearGroup}
 					pending={start.pending}
 					onStart={(code, kind) => void start.run(code, kind)}
+					modePending={setMode.pending}
+					onMode={(mode) => void setMode.run(mode)}
 				/>
 			)}
 			<ErrorBox error={start.error} />
+			<ErrorBox error={setMode.error} />
 			<CoursePath course={mission.course} name={student.displayName} />
 			<ExtraPractice
 				studentId={student.id}
@@ -87,12 +96,16 @@ function MissionHero({
 	yearGroup,
 	pending,
 	onStart,
+	modePending,
+	onMode,
 }: {
 	mission: MissionResponse;
 	name: string;
 	yearGroup: number;
 	pending: boolean;
 	onStart: (objectiveCode: string, kind: SessionKind) => void;
+	modePending: boolean;
+	onMode: (mode: NovaMode) => void;
 }) {
 	const active = isActiveMission(mission) && mission.objective ? mission : null;
 	const transition = unitTransition(mission);
@@ -169,6 +182,7 @@ function MissionHero({
 							: "Nova will call them back for review checks."}
 					</p>
 				)}
+				{active && <NovaModeSwitch mode={mission.novaMode} pending={modePending} onChange={onMode} />}
 				{active &&
 					(active.sessionId ? (
 						<Link to="/learn/$sessionId" params={{ sessionId: active.sessionId }} className="btn">

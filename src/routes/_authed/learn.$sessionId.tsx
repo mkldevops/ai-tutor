@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { AnswerFeedback, AnswerSaved } from "#/components/answer-feedback";
 import { ConceptMotion } from "#/components/concept-motion";
 import { ConfidenceScale } from "#/components/confidence-scale";
@@ -13,6 +13,7 @@ import { NumberLine, PromptText } from "#/components/missing-number-view";
 import { Confetti, RateConfidence } from "#/components/mission-complete";
 import { recallUnlock } from "#/components/mission-day";
 import { Nova } from "#/components/nova";
+import { AskNovaPill, FocusStreakBar } from "#/components/nova-quiet";
 import { novaStateForLesson } from "#/components/nova-state";
 import { formatDate, formatWeekday, StatusBadge } from "#/components/status";
 import { TutorChat } from "#/components/tutor-chat";
@@ -32,6 +33,9 @@ type SessionAction =
 	| { action: "hint" | "continue" }
 	| { action: "confidence"; moment: "before" | "after"; value: number };
 
+const STREAK_PHASES = new Set(["guided", "independent"]);
+const CHAT_PHASES = new Set(["instruction", "guided"]);
+
 const PHASE_LABEL: Record<string, string> = {
 	diagnostic: "Warm-up check",
 	instruction: "Learn",
@@ -48,10 +52,13 @@ function LessonPage() {
 	const [tutorText, setTutorText] = useState<string | null>(null);
 	const [gate, setGate] = useState<Feedback | null>(null);
 	const [saved, setSaved] = useState(false);
+	const [novaOpen, setNovaOpen] = useState(false);
+	const novaPanelId = useId();
 	const inputRef = useRef<HTMLInputElement>(null);
 	const choicesRef = useRef<HTMLFieldSetElement>(null);
 	const { view } = session;
 	const { confidence } = session;
+	const quiet = session.novaMode === "quiet";
 	const extra = view.kind === "extra";
 	const step = extra ? null : flightStep(gate ? "guided" : view.phase);
 	const askCheckIn = confidence.before === undefined && (view.phase === "diagnostic" || view.phase === "review");
@@ -87,7 +94,7 @@ function LessonPage() {
 	}, [view.item, gate, saved]);
 	useEffect(() => {
 		const key = gate ? `feedback:${spokenKey}` : spokenKey;
-		if (!speaker.supported || saved || lastSpoken.current === key) return;
+		if (quiet || !speaker.supported || saved || lastSpoken.current === key) return;
 		lastSpoken.current = key;
 		const parts: (string | undefined)[] = [];
 		if (gate) parts.push(gate.correct ? `Bravo! ${gate.message}` : `${gate.message} ${gate.workedSolution ?? ""}`);
@@ -96,12 +103,12 @@ function LessonPage() {
 		else if (view.phase === "complete")
 			parts.push(extra ? "Extra practice done. Well done!" : "Mission complete. Well done for finishing!");
 		speaker.speak(parts.filter(Boolean).join(" "));
-	}, [speaker, spokenKey, gate, saved, view.item, view.explanationSteps, view.phase, extra]);
+	}, [quiet, speaker, spokenKey, gate, saved, view.item, view.explanationSteps, view.phase, extra]);
 	useEffect(() => {
-		if (!speaker.supported || !session.hint || lastHint.current === session.hint) return;
+		if (quiet || !speaker.supported || !session.hint || lastHint.current === session.hint) return;
 		lastHint.current = session.hint;
 		speaker.speak(`Hint: ${session.hint}`);
-	}, [speaker, session.hint]);
+	}, [quiet, speaker, session.hint]);
 
 	const act = useAction(async (data: SessionAction) => {
 		listener.stop();
@@ -126,6 +133,9 @@ function LessonPage() {
 		void act.run({ action: "answer", response: value.trim() });
 	};
 
+	const chatAvailable = CHAT_PHASES.has(view.phase) && !gate && !saved;
+	const narrate = session.voice && speaker.supported && !quiet ? speaker.speak : undefined;
+	const pauseNarration = session.voice && speaker.supported && !quiet ? speaker.stop : undefined;
 	const hintLine = session.hint && view.item ? numberLineFor(view.item.prompt) : null;
 
 	const novaState = novaStateForLesson({
@@ -140,7 +150,7 @@ function LessonPage() {
 	return (
 		<div className="surface-space min-h-screen">
 			<main className="page max-w-2xl space-y-6">
-				<div className="flex items-center justify-between">
+				<div className="flex flex-wrap items-center justify-between gap-3">
 					<Link
 						to="/students/$studentId"
 						params={{ studentId: session.studentId }}
@@ -162,6 +172,19 @@ function LessonPage() {
 						{view.item && !gate ? ` · ${view.position}/${view.total}` : ""}
 					</span>
 				</div>
+				{(STREAK_PHASES.has(view.phase) || (quiet && view.phase !== "complete")) && (
+					<div className="flex flex-wrap items-center justify-between gap-3" data-testid="lesson-header-extras">
+						{STREAK_PHASES.has(view.phase) ? <FocusStreakBar current={session.streak.current} /> : <span />}
+						{quiet && view.phase !== "complete" && chatAvailable && (
+							<AskNovaPill open={novaOpen} controls={novaPanelId} onToggle={() => setNovaOpen(!novaOpen)} />
+						)}
+						{quiet && view.phase !== "complete" && !chatAvailable && (
+							<span className="chip" data-testid="nova-quiet-chip">
+								Nova · Quiet
+							</span>
+						)}
+					</div>
+				)}
 				{view.phase !== "complete" && (
 					<p className="text-xs text-muted" data-testid="break-reassurance">
 						Checked answers are saved. Return from your missions to carry on.
@@ -171,7 +194,16 @@ function LessonPage() {
 
 				{step !== null && <FlightPlan current={step} />}
 
-				{view.phase !== "complete" && (
+				{view.phase !== "complete" && quiet && (
+					<div data-testid="quiet-objective">
+						<p className="meta">Today's mission</p>
+						<p className="mt-1 font-display text-2xl leading-tight font-bold sm:text-3xl" data-testid="objective-title">
+							{session.objective.title}
+						</p>
+					</div>
+				)}
+
+				{view.phase !== "complete" && !quiet && (
 					<div className="flex items-center gap-4">
 						<Nova state={novaState} size={160} priority className="w-28 shrink-0 sm:w-40" />
 						<div className="bubble">
@@ -242,18 +274,14 @@ function LessonPage() {
 				)}
 
 				{view.phase === "instruction" && (
-					<ConceptMotion
-						objectiveCode={session.objective.code}
-						onNarrate={session.voice && speaker.supported ? speaker.speak : undefined}
-						onPauseNarration={session.voice && speaker.supported ? speaker.stop : undefined}
-					/>
+					<ConceptMotion objectiveCode={session.objective.code} onNarrate={narrate} onPauseNarration={pauseNarration} />
 				)}
 
 				{view.phase === "instruction" && view.explanationSteps && view.explanationSteps.length > 0 && (
 					<ExplanationStepper
 						key={`explain:${session.sessionId}`}
 						steps={view.explanationSteps}
-						onStep={speaker.speak}
+						onStep={quiet ? () => undefined : speaker.speak}
 						onReady={() => void act.run({ action: "continue" })}
 						readyPending={act.pending}
 						onHear={speaker.supported ? (text) => speaker.speak([text, tutorText ?? ""].join(" ")) : undefined}
@@ -365,13 +393,25 @@ function LessonPage() {
 					<ConceptMotion
 						objectiveCode={session.objective.code}
 						compact
-						onNarrate={session.voice && speaker.supported ? speaker.speak : undefined}
-						onPauseNarration={session.voice && speaker.supported ? speaker.stop : undefined}
+						onNarrate={narrate}
+						onPauseNarration={pauseNarration}
 					/>
 				)}
 
-				{(view.phase === "instruction" || view.phase === "guided") && !gate && !saved && (
+				{chatAvailable && !quiet && (
 					<TutorChat key={`chat:${session.sessionId}`} sessionId={session.sessionId} question={view.item?.prompt} />
+				)}
+				{quiet && (
+					<div id={novaPanelId} hidden={!(chatAvailable && novaOpen)}>
+						{chatAvailable && novaOpen && (
+							<TutorChat
+								key={`chat:${session.sessionId}`}
+								sessionId={session.sessionId}
+								question={view.item?.prompt}
+								onHide={() => setNovaOpen(false)}
+							/>
+						)}
+					</div>
 				)}
 
 				{view.phase === "complete" && !gate && extra && (
@@ -410,6 +450,15 @@ function LessonPage() {
 						</div>
 
 						<LessonSummary title={session.objective.title} status={session.result.status} />
+						{session.streak.best > 0 && (
+							<div className="card flex items-center gap-5" data-testid="result-streak">
+								<p className="font-display text-5xl leading-none text-accent tabular-nums">{session.streak.best}</p>
+								<div>
+									<p className="meta">Best focus streak</p>
+									<p className="mt-1 text-sm text-soft">Right in a row, no hint.</p>
+								</div>
+							</div>
+						)}
 						<details className="card space-y-3">
 							<summary className="min-h-11 cursor-pointer py-3 text-sm">Check details</summary>
 							<p className="flex flex-wrap items-center gap-2">

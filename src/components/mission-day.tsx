@@ -172,6 +172,17 @@ export function MissionLanding({ mission, name }: { mission: MissionResponse; na
 					))}
 				</ul>
 			)}
+			{mission.bestStreakToday > 0 && (
+				<div className="card flex items-center gap-5" data-testid="landing-streak">
+					<p className="font-display text-5xl leading-none text-accent tabular-nums">{mission.bestStreakToday}</p>
+					<div>
+						<p className="meta">Best focus streak today</p>
+						<p className="mt-1 text-sm text-soft">
+							Right in a row, no hint. Mistakes in practice do not count against you.
+						</p>
+					</div>
+				</div>
+			)}
 			{nextRecall && <RecallCard recall={nextRecall} />}
 			<FocusWeek days={focusDays} />
 		</section>

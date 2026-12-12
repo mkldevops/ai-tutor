@@ -49,7 +49,15 @@ export function latestExchange(messages: UIMessage[], afterId: string | null) {
 	return asked < 0 ? current.slice(-1) : current.slice(asked, asked + 2);
 }
 
-export function TutorChat({ sessionId, question }: { sessionId: string; question?: string }) {
+export function TutorChat({
+	sessionId,
+	question,
+	onHide,
+}: {
+	sessionId: string;
+	question?: string;
+	onHide?: () => void;
+}) {
 	const panelId = useId();
 	const draftInput = useRef<HTMLInputElement>(null);
 	const [expanded, setExpanded] = useState(true);
@@ -76,11 +84,13 @@ export function TutorChat({ sessionId, question }: { sessionId: string; question
 		transport,
 	});
 
+	const onHideRef = useRef(onHide);
+	onHideRef.current = onHide;
 	const currentQuestion = useRef(question);
 	currentQuestion.current = question;
 	useEffect(() => {
 		const stored = readScope(sessionId);
-		if (stored?.open === false) setExpanded(false);
+		if (stored?.open === false && !onHideRef.current) setExpanded(false);
 		let cancelled = false;
 		getTutorChatFn({ data: { sessionId } })
 			.then((res) => {
@@ -116,7 +126,7 @@ export function TutorChat({ sessionId, question }: { sessionId: string; question
 	}, [question]);
 
 	useEffect(() => {
-		if (scope) writeScope(sessionId, { ...scope, open: expanded });
+		if (scope) writeScope(sessionId, onHideRef.current ? scope : { ...scope, open: expanded });
 	}, [sessionId, scope, expanded]);
 
 	const previousQuestion = useRef(question);
@@ -160,10 +170,11 @@ export function TutorChat({ sessionId, question }: { sessionId: string; question
 					aria-controls={panelId}
 					onClick={() => {
 						if (expanded) void stop();
-						setExpanded(!expanded);
+						if (onHide) onHide();
+						else setExpanded(!expanded);
 					}}
 				>
-					{expanded ? "Hide Nova · Continue alone" : "Open Nova"}
+					{onHide ? "Hide Nova" : expanded ? "Hide Nova · Continue alone" : "Open Nova"}
 				</button>
 			</div>
 			<div id={panelId} hidden={!expanded} className="space-y-4">
