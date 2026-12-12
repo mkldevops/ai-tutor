@@ -106,6 +106,7 @@ describe("countFailedAssessments", () => {
 		correct: Math.round(accuracy * 5),
 		accuracy,
 		itemTypes: 2,
+		distinctPrompts: 5,
 		hintsUsed: 0,
 		completedAt: at,
 	});

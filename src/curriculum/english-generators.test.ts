@@ -149,6 +149,24 @@ describe("written answers", () => {
 		expect(gradeResponse(item("has finished"), "Has  finished.").correct).toBe(true);
 	});
 
+	it("ignores stray typing noise around a written answer", () => {
+		expect(gradeResponse(item("playful"), "playful\\").correct).toBe(true);
+		expect(gradeResponse(item("playful"), "`playful;").correct).toBe(true);
+		expect(gradeResponse(item("playful"), " /playful' ").correct).toBe(true);
+		expect(gradeResponse(item("playful"), "\\").correct).toBe(false);
+	});
+
+	it("still rejects real misspellings hidden behind typing noise", () => {
+		expect(gradeResponse(item("playful"), "playfull\\").correct).toBe(false);
+		expect(gradeResponse(item("playful"), "play-ful").correct).toBe(false);
+		expect(gradeResponse(item("Who's"), "Whos'").correct).toBe(false);
+		expect(gradeResponse(item("Who's"), "Who's\\").correct).toBe(true);
+	});
+
+	it("keeps punctuation that is part of the expected answer", () => {
+		expect(gradeResponse(item('"I am hungry," said Tom.'), "I am hungry, said Tom").correct).toBe(false);
+	});
+
 	it("keeps British –ise spelling required but recognises the American form", () => {
 		expect(gradeResponse(item("realise"), "realize").correct).toBe(false);
 		expect(isAmericanSpelling(item("realise"), "Realize.")).toBe(true);
@@ -197,4 +215,44 @@ describe("English lesson", () => {
 			expect(evaluateMastery(attempts).status).toBe("secure");
 		});
 	}
+});
+
+describe("thin delayed review on EN-Y5-SP-VERB-PREFIXES", () => {
+	const find = (type: ItemType, answer: string): Item => {
+		for (let seed = 0; seed < 5000; seed++) {
+			const item = generateItem("EN-Y5-SP-VERB-PREFIXES", { rng: createRng(seed), difficulty: 2, type, id: "x" });
+			if (item.answer === answer) return item;
+		}
+		throw new Error(`no ${type} item for ${answer}`);
+	};
+
+	it("does not master on a review where the same word comes back through two question templates", () => {
+		const decodeMc = find("multiple_choice", "decode");
+		const decodeWritten = find("written", "decode");
+		const other = find("written", "defrost");
+		const at = (day: string) => `2026-12-${day}T10:00:00.000Z`;
+		const independent = ["decode", "dislike", "defrost", "disallow", "dethrone", "disconnect"].map((word, i) => ({
+			sessionId: "s1",
+			mode: "independent" as const,
+			itemType: (i % 2 ? "written" : "multiple_choice") as ItemType,
+			correct: true,
+			hintsUsed: 0,
+			createdAt: at("01"),
+			prompt: `Which word means ${word}?`,
+			expected: word,
+		}));
+		const review = [decodeMc, decodeWritten, decodeMc, other].map((item) => ({
+			sessionId: "s2",
+			mode: "review" as const,
+			itemType: item.type,
+			correct: true,
+			hintsUsed: 0,
+			createdAt: at("10"),
+			prompt: item.prompt,
+			expected: item.answer,
+		}));
+		const d = evaluateMastery([...independent, ...review]);
+		expect(d.status).toBe("secure");
+		expect(d.reviews.at(-1)?.result).toBe("too_thin");
+	});
 });

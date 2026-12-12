@@ -14,8 +14,15 @@ import {
 	submitAnswer,
 	viewLesson,
 } from "#/learning-engine/lesson";
-import { DEFAULT_POLICY, evaluateMastery, type MasteryPolicy } from "#/learning-engine/mastery";
+import {
+	DEFAULT_POLICY,
+	evaluateMastery,
+	type MasteryPolicy,
+	type ReviewOutcome,
+	summariseSessions,
+} from "#/learning-engine/mastery";
 import { isActiveMission, type Mission } from "#/learning-engine/mission";
+import { countFailedAssessments } from "#/learning-engine/programme";
 import { nextReviewDate } from "#/learning-engine/scheduling";
 import type { CompetencyRecord, DataStore, LearningSessionRecord } from "../store/types";
 import { AppError, notFound } from "./errors";
@@ -150,11 +157,22 @@ export async function startSession(
 		throw new AppError("off_programme", offProgrammeMessage(input.kind, mission.reason));
 	}
 
+	const prerequisiteCodes = getPrerequisiteCodes(input.objectiveCode);
+	const reteach =
+		input.kind === "lesson" && prerequisiteCodes.length > 0
+			? (await failedAssessmentsOn(
+					store,
+					{ studentId: student.id, familyId: student.familyId },
+					input.objectiveCode,
+					deps.policy ?? DEFAULT_POLICY,
+				)) >= RETEACH_AFTER_FAILED_CHECKS
+			: false;
 	const state = startLesson({
 		kind: input.kind,
 		objectiveCode: input.objectiveCode,
-		prerequisiteCodes: getPrerequisiteCodes(input.objectiveCode),
+		prerequisiteCodes,
 		seed: randomUUID(),
+		...(reteach ? { reteachPrerequisites: prerequisiteCodes } : {}),
 	});
 	const session = await store.learning_sessions.create({
 		familyId: actor.familyId,
@@ -167,6 +185,22 @@ export async function startSession(
 	});
 	await audit(store, actor, "session.start", `learning_sessions/${session.id}`, { kind: input.kind });
 	return respond(store, session);
+}
+
+export const RETEACH_AFTER_FAILED_CHECKS = 2;
+
+export async function failedAssessmentsOn(
+	store: DataStore,
+	scope: { studentId: string; familyId: string },
+	objectiveCode: string,
+	policy: MasteryPolicy,
+): Promise<number> {
+	const [sessions, attempts] = await Promise.all([
+		store.learning_sessions.listAll({ ...scope, objectiveCode }),
+		store.assessment_attempts.listAll({ ...scope, objectiveCode }),
+	]);
+	const completed = new Set(sessions.filter((s) => s.completedAt !== null).map((s) => s.id));
+	return countFailedAssessments(summariseSessions(attempts.filter((a) => completed.has(a.sessionId))), policy);
 }
 
 export async function getSession(deps: Deps, actor: Actor, sessionId: string) {
@@ -274,6 +308,8 @@ export async function recomputeCompetency(
 			correct: a.correct,
 			hintsUsed: a.hintsUsed,
 			createdAt: a.createdAt,
+			prompt: a.prompt,
+			expected: a.expected,
 		})),
 		deps.policy ?? DEFAULT_POLICY,
 	);
@@ -309,7 +345,8 @@ export async function recomputeCompetency(
 
 	const pending = await store.revision_schedules.list({ studentId, objectiveCode, status: "pending" });
 	if (decision.status !== previous || pending.length === 0) {
-		const streak = decision.status === previous ? await successfulReviews(store, studentId, objectiveCode) : 0;
+		const streak =
+			decision.status === previous ? await successfulReviews(store, studentId, objectiveCode, decision.reviews) : 0;
 		const due = nextReviewDate(decision.status, now, streak);
 		for (const p of pending) await store.revision_schedules.update(p.id, { status: "superseded" });
 		if (due && ["secure", "mastered", "needs_review"].includes(decision.status)) {
@@ -325,13 +362,19 @@ export async function recomputeCompetency(
 	return comp;
 }
 
-async function successfulReviews(store: DataStore, studentId: string, objectiveCode: string) {
+async function successfulReviews(
+	store: DataStore,
+	studentId: string,
+	objectiveCode: string,
+	reviews: readonly ReviewOutcome[],
+) {
 	const [events, done] = await Promise.all([
 		store.mastery_events.listAll({ studentId, objectiveCode }),
 		store.revision_schedules.listAll({ studentId, objectiveCode, status: "done" }),
 	]);
 	const since = Math.max(0, ...events.map((e) => Date.parse(e.createdAt)));
-	return done.filter((d) => Date.parse(d.createdAt) >= since).length;
+	const ignored = reviews.filter((r) => r.result === "too_thin" && Date.parse(r.completedAt) >= since).length;
+	return Math.max(0, done.filter((d) => Date.parse(d.createdAt) >= since).length - ignored);
 }
 
 export async function overrideCompetency(

@@ -7,12 +7,15 @@ export type EvidenceAttempt = {
 	correct: boolean;
 	hintsUsed: number;
 	createdAt: string;
+	prompt: string;
+	expected?: string;
 };
 
 export type MasteryPolicy = {
 	independentMinItems: number;
 	independentMinAccuracy: number;
 	independentMinItemTypes: number;
+	minDistinctPrompts: number;
 	guidedDevelopingAccuracy: number;
 	reviewMinDelayDays: number;
 	reviewMinItems: number;
@@ -23,6 +26,7 @@ export const DEFAULT_POLICY: MasteryPolicy = {
 	independentMinItems: 5,
 	independentMinAccuracy: 0.8,
 	independentMinItemTypes: 2,
+	minDistinctPrompts: 3,
 	guidedDevelopingAccuracy: 0.7,
 	reviewMinDelayDays: 7,
 	reviewMinItems: 4,
@@ -36,6 +40,7 @@ export type SessionSummary = {
 	correct: number;
 	accuracy: number;
 	itemTypes: number;
+	distinctPrompts: number;
 	hintsUsed: number;
 	completedAt: string;
 };
@@ -45,7 +50,7 @@ export type ReviewOutcome = {
 	completedAt: string;
 	items: number;
 	correct: number;
-	result: "held" | "slipped" | "too_soon" | "not_secure";
+	result: "held" | "slipped" | "too_soon" | "not_secure" | "too_thin";
 	ordinal: number | null;
 	delayDays: number | null;
 };
@@ -59,6 +64,18 @@ export type MasteryDecision = {
 };
 
 const DAY_MS = 86_400_000;
+
+const squash = (text: string) => text.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+
+export const answerKey = (expected: string) => squash(expected);
+
+export const questionKey = (prompt: string, expected = "") => `${squash(prompt)}\u0000${answerKey(expected)}`;
+
+function distinctQuestions(group: readonly EvidenceAttempt[]): number {
+	const questions = new Set(group.map((a) => questionKey(a.prompt, a.expected))).size;
+	if (group.some((a) => a.expected === undefined)) return questions;
+	return Math.min(questions, new Set(group.map((a) => answerKey(a.expected ?? ""))).size);
+}
 
 export function summariseSessions(attempts: EvidenceAttempt[]): SessionSummary[] {
 	const groups = new Map<string, EvidenceAttempt[]>();
@@ -77,6 +94,7 @@ export function summariseSessions(attempts: EvidenceAttempt[]): SessionSummary[]
 				correct,
 				accuracy: correct / group.length,
 				itemTypes: new Set(group.map((a) => a.itemType)).size,
+				distinctPrompts: distinctQuestions(group),
 				hintsUsed: group.reduce((s, a) => s + a.hintsUsed, 0),
 				completedAt: group
 					.map((a) => a.createdAt)
@@ -93,6 +111,7 @@ export function isIndependentPass(s: SessionSummary, p: MasteryPolicy): boolean 
 		s.items >= p.independentMinItems &&
 		s.accuracy >= p.independentMinAccuracy &&
 		s.itemTypes >= p.independentMinItemTypes &&
+		s.distinctPrompts >= p.minDistinctPrompts &&
 		s.hintsUsed === 0
 	);
 }
@@ -136,12 +155,16 @@ export function evaluateMastery(attempts: EvidenceAttempt[], policy: MasteryPoli
 					if (!securedAt) ordinal = 0;
 					securedAt = s.completedAt;
 					reasons.push(
-						`Independent assessment ${pct}% across ${s.itemTypes} question types — secure, pending delayed review.`,
+						`Independent assessment ${pct}% across ${s.itemTypes} question types and ${s.distinctPrompts} different questions — secure, pending delayed review.`,
 					);
 				}
 			} else if (status !== "mastered" && status !== "secure") {
 				status = "developing";
-				reasons.push(`Independent assessment ${pct}% — below threshold or too narrow; keep practising.`);
+				reasons.push(
+					s.distinctPrompts < policy.minDistinctPrompts
+						? `Independent assessment ${pct}% on only ${s.distinctPrompts} different question${s.distinctPrompts === 1 ? "" : "s"} — too little evidence; keep practising.`
+						: `Independent assessment ${pct}% — below threshold or too narrow; keep practising.`,
+				);
 			}
 			continue;
 		}
@@ -155,6 +178,13 @@ export function evaluateMastery(attempts: EvidenceAttempt[], policy: MasteryPoli
 			if (delayDays < policy.reviewMinDelayDays) {
 				review(s, "too_soon", delayDays);
 				reasons.push(`Review after ${delayDays.toFixed(1)} days ignored: too soon to show retention.`);
+				continue;
+			}
+			if (s.distinctPrompts < policy.minDistinctPrompts) {
+				review(s, "too_thin", delayDays);
+				reasons.push(
+					`Review after ${Math.floor(delayDays)} days ignored: only ${s.distinctPrompts} different question${s.distinctPrompts === 1 ? "" : "s"}, too little evidence to show retention.`,
+				);
 				continue;
 			}
 			ordinal += 1;

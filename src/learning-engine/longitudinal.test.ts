@@ -23,6 +23,7 @@ function session(id: string, mode: EvidenceMode, right: number, wrong: number, a
 		correct,
 		hintsUsed: 0,
 		createdAt: at,
+		prompt: `${id}-q${i}`,
 	}));
 }
 

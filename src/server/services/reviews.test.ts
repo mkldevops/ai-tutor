@@ -77,6 +77,27 @@ describe("expanding review intervals", () => {
 		]);
 	});
 
+	it("does not stretch the interval after a review ignored as too thin", async () => {
+		const lesson = await complete(store, alice, sam, "lesson");
+		vi.setSystemTime(Date.parse(lesson.result?.nextReviewAt ?? ""));
+		let res = await startSession({ store }, alice, { studentId: sam, objectiveCode: CODE, kind: "review" });
+		const session = await store.learning_sessions.get(res.sessionId);
+		if (!session) throw new Error("no session");
+		const [first] = session.state.items;
+		if (!first) throw new Error("no item");
+		await store.learning_sessions.update(session.id, {
+			state: { ...session.state, items: session.state.items.map((item) => ({ ...first, id: item.id })) },
+		});
+		while (res.view.phase !== "complete") {
+			const current = await store.learning_sessions.get(res.sessionId);
+			const item = currentItem(current?.state as NonNullable<typeof current>["state"]);
+			res = await answerSession({ store }, alice, res.sessionId, item?.answer ?? "");
+		}
+		expect(res.result?.status).toBe("secure");
+		expect(res.result?.reasons.at(-1)).toContain("too little evidence");
+		expect(daysUntil(res.result?.nextReviewAt)).toBe(7);
+	});
+
 	it("goes back to short intervals after a failed review", async () => {
 		const lesson = await complete(store, alice, sam, "lesson");
 		const first = await reviewWhenDue(lesson.result?.nextReviewAt);
