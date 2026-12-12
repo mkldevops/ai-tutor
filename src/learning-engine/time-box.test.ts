@@ -31,20 +31,37 @@ describe("timeBox", () => {
 		expect(timeBox(events, now(20), 15)).toMatchObject({ activeMs: 7 * MIN, spent: false });
 	});
 
-	it("closes on wall time once twice the limit has passed since the first session of the day", () => {
+	it("keeps the active cap over the whole day when the learner comes back in the evening", () => {
+		const morning = every(0, 5, 1);
+		const evening = new Date("2026-12-12T18:00:00.000Z");
+		const box = timeBox([...morning, evening.toISOString()], evening, 15);
+		expect(box).toMatchObject({ activeMs: 5 * MIN, wallMs: 0, spent: false, startedAt: evening.toISOString() });
+		const later = every(9 * 60, 9 * 60 + 10, 1);
+		expect(timeBox([...morning, ...later], now(9 * 60 + 10), 15)).toMatchObject({
+			activeMs: 15 * MIN,
+			spent: true,
+			reason: "active",
+		});
+	});
+
+	it("opens a new sitting after 30 minutes without activity", () => {
+		const events = [at(0), at(1), at(31), at(32)];
+		expect(timeBox(events, now(32), 15)).toMatchObject({ startedAt: at(31), wallMs: MIN });
+		expect(timeBox([at(0), at(1)], now(40), 15)).toMatchObject({ startedAt: null, wallMs: 0, spent: false });
+	});
+
+	it("still stops one long sitting with 10 to 15 minute pauses", () => {
+		const events = [at(0), at(1), at(12), at(13), at(27), at(28), at(40)];
+		const box = timeBox(events, now(40), 15);
+		expect(box.activeMs).toBeLessThan(15 * MIN);
+		expect(box).toMatchObject({ spent: true, reason: "wall", startedAt: at(0), wallMs: 40 * MIN });
+	});
+
+	it("closes on wall time once twice the limit has passed since the sitting began", () => {
 		const events = [at(0), at(1), at(12), at(13), at(25), at(26)];
 		expect(WALL_TIME_FACTOR).toBe(2);
 		expect(timeBox(events, now(29), 15)).toMatchObject({ spent: false });
 		expect(timeBox([...events, at(30)], now(30), 15)).toMatchObject({ spent: true, reason: "wall", wallMs: 30 * MIN });
-	});
-
-	it("closes a later sitting on the same day (12 Dec: seven sessions, last one at 12:13)", () => {
-		const morning = every(0, 10, 1);
-		const lunchtime = new Date("2026-12-12T12:13:00.000Z");
-		expect(timeBox([...morning, lunchtime.toISOString()], lunchtime, 15)).toMatchObject({
-			spent: true,
-			reason: "wall",
-		});
 	});
 
 	it("starts again on a new UTC day and ignores events after now", () => {

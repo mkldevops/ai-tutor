@@ -76,14 +76,21 @@ export const ACTIVITY_ATTEMPT_WINDOW = 400;
 
 type ActivitySession = Pick<LearningSessionRecord, "id" | "kind" | "createdAt" | "updatedAt" | "completedAt">;
 
-export function missionEvents(
-	sessions: readonly ActivitySession[],
-	attempts: readonly Pick<AttemptRecord, "sessionId" | "createdAt">[],
-): string[] {
-	const course = new Set(sessions.filter((s) => s.kind !== "extra").map((s) => s.id));
+type ActivityAttempt = Pick<AttemptRecord, "sessionId" | "createdAt">;
+
+const courseSessionIds = (sessions: readonly ActivitySession[]) =>
+	new Set(sessions.filter((s) => s.kind !== "extra").map((s) => s.id));
+
+export function courseAnswers(sessions: readonly ActivitySession[], attempts: readonly ActivityAttempt[]): string[] {
+	const course = courseSessionIds(sessions);
+	return attempts.filter((a) => course.has(a.sessionId)).map((a) => a.createdAt);
+}
+
+export function missionEvents(sessions: readonly ActivitySession[], attempts: readonly ActivityAttempt[]): string[] {
+	const course = courseSessionIds(sessions);
 	return [
 		...sessions.filter((s) => course.has(s.id)).flatMap((s) => [s.createdAt, s.updatedAt]),
-		...attempts.filter((a) => course.has(a.sessionId)).map((a) => a.createdAt),
+		...courseAnswers(sessions, attempts),
 	];
 }
 
@@ -92,7 +99,11 @@ export async function missionActivity(store: DataStore, studentId: string) {
 		store.learning_sessions.listLatest({ studentId }, ACTIVITY_SESSION_WINDOW),
 		store.assessment_attempts.listLatest({ studentId }, ACTIVITY_ATTEMPT_WINDOW),
 	]);
-	return { sessions: sessions.rows, events: missionEvents(sessions.rows, attempts.rows) };
+	return {
+		sessions: sessions.rows,
+		answers: courseAnswers(sessions.rows, attempts.rows),
+		events: missionEvents(sessions.rows, attempts.rows),
+	};
 }
 
 export async function missionTimeBox(
@@ -106,10 +117,8 @@ export async function missionTimeBox(
 
 const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export function focusWeek(sessions: readonly ActivitySession[], now: Date): FocusDay[] {
-	const focused = new Set(
-		sessions.filter((s) => s.kind !== "extra" && s.completedAt).map((s) => utcDay(new Date(s.completedAt as string))),
-	);
+export function focusWeek(answeredAt: readonly string[], now: Date): FocusDay[] {
+	const focused = new Set(answeredAt.map((at) => utcDay(new Date(at))));
 	const today = utcDay(now);
 	return Array.from({ length: 7 }, (_, i) => {
 		const day = new Date(now.getTime() - (6 - i) * DAY_MS);
@@ -226,7 +235,7 @@ export async function getMission(deps: Deps, actor: Actor, studentId: string): P
 			};
 		}),
 		timeBox: { limitMinutes: box.limitMinutes, activeMs: box.activeMs, spent: box.spent, reason: box.reason },
-		focusDays: focusWeek(activity.sessions, now),
+		focusDays: focusWeek(activity.answers, now),
 		deferredReviews: deferredReviews(ctx.input),
 		today: todaysWork(activity.sessions, now),
 		nextRecall: nextRecall(ctx.pendingReviews, ctx.inProgramme, statuses, now, box.spent),

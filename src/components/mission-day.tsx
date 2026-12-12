@@ -1,4 +1,5 @@
 import type { CompetencyStatus } from "#/domain/types";
+import { WALL_TIME_FACTOR } from "#/learning-engine/time-box";
 import type { FocusDay, MissionMoveView, MissionResponse, NextRecall } from "#/server/services/mission";
 import { Nova } from "./nova";
 import { formatDate, formatWeekday } from "./status";
@@ -151,7 +152,7 @@ export function MissionLanding({ mission, name }: { mission: MissionResponse; na
 					</h2>
 					<p className="text-soft" data-testid="landing-copy">
 						{timeBox.reason === "wall"
-							? `${name}'s mission window for today has closed.`
+							? `${name} has been at it for ${timeBox.limitMinutes * WALL_TIME_FACTOR} minutes in this sitting.`
 							: `${name} has done today's ${timeBox.limitMinutes} minutes.`}{" "}
 						The course carries on next time. You can always do more after: extra practice below is still open.
 					</p>

@@ -5,7 +5,7 @@ import { createMemoryStore } from "../store/memory-store";
 import type { DataStore } from "../store/types";
 import { type Actor, createFamilyForUser, createStudent } from "./family";
 import { answerSession, continueSession, getSession, type SessionResponse, startSession } from "./learning";
-import { focusWeek, getMission, missionEvents } from "./mission";
+import { courseAnswers, focusWeek, getMission, missionEvents } from "./mission";
 import { setMissionMinutes } from "./pace";
 import { programmeSettingsOf } from "./programme-settings";
 
@@ -129,23 +129,18 @@ describe("missionEvents", () => {
 });
 
 describe("focusWeek", () => {
-	it("marks the last seven UTC days that have a completed course session", () => {
-		const done = (kind: "lesson" | "extra", completedAt: string) => ({
-			id: completedAt,
-			kind,
-			createdAt: completedAt,
-			updatedAt: completedAt,
-			completedAt,
-		});
-		const week = focusWeek(
-			[
-				done("lesson", "2026-12-12T08:00:00.000Z"),
-				done("lesson", "2026-12-09T08:00:00.000Z"),
-				done("extra", "2026-12-10T08:00:00.000Z"),
-				done("lesson", "2026-12-01T08:00:00.000Z"),
-			],
-			START,
-		);
+	it("marks the last seven UTC days with at least one answered course item", () => {
+		const sessions = [
+			{ id: "a", kind: "lesson" as const, createdAt: "", updatedAt: "", completedAt: null },
+			{ id: "x", kind: "extra" as const, createdAt: "", updatedAt: "", completedAt: null },
+		];
+		const answers = courseAnswers(sessions, [
+			{ sessionId: "a", createdAt: "2026-12-12T08:00:00.000Z" },
+			{ sessionId: "a", createdAt: "2026-12-09T08:00:00.000Z" },
+			{ sessionId: "x", createdAt: "2026-12-10T08:00:00.000Z" },
+			{ sessionId: "a", createdAt: "2026-12-01T08:00:00.000Z" },
+		]);
+		const week = focusWeek(answers, START);
 		expect(week.map((d) => [d.date, d.label, d.focused, d.today])).toEqual([
 			["2026-12-06", "Sun", false, false],
 			["2026-12-07", "Mon", false, false],
@@ -155,5 +150,26 @@ describe("focusWeek", () => {
 			["2026-12-11", "Fri", false, false],
 			["2026-12-12", "Sat", true, true],
 		]);
+	});
+
+	it("counts a day that ended on the time box with no completed session", async () => {
+		const store = createMemoryStore();
+		vi.useFakeTimers({ now: START, toFake: ["Date"] });
+		try {
+			const actor = await createFamilyForUser(store, "user-focus", "Focus family");
+			const studentId = (await createStudent(store, actor, { displayName: "Ada", yearGroup: 3, preferences: prefs }))
+				.id;
+			const deps = { store, now: () => new Date() };
+			let res = await startSession(deps, actor, { studentId, objectiveCode: FIRST, kind: "lesson" });
+			while (res.view.phase === "instruction") res = await continueSession(deps, actor, res.sessionId);
+			const session = await store.learning_sessions.get(res.sessionId);
+			const item = session ? currentItem(session.state) : null;
+			await answerSession(deps, actor, res.sessionId, item?.answer ?? "");
+			const mission = await getMission(deps, actor, studentId);
+			expect(mission.focusDays.at(-1)).toMatchObject({ date: "2026-12-12", focused: true });
+			expect(mission.today.every((t) => !t.finished)).toBe(true);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
