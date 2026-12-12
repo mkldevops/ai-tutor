@@ -275,6 +275,9 @@ export function MissionLanding({
 				<Nova state="proud" size={160} className="mx-auto" />
 			</div>
 			<LandingTiles mission={mission} />
+			{mission.bestStreakToday > 0 && (
+				<p className="text-sm text-soft">Mistakes in practice do not count against you.</p>
+			)}
 			{today.length > 0 && <TodaySteps steps={today} />}
 			{nextRecall && <RecallCard recall={nextRecall} />}
 			{mission.sprint.ready && onSprint && <SprintButton pending={sprintPending} onStart={onSprint} />}

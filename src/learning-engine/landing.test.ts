@@ -135,6 +135,10 @@ describe("wentWell", () => {
 			},
 		];
 		expect(wentWell({ attempts: [], secured, titleOf, now: NOW })).toBe("Rounding big numbers is now Secure.");
+		const lasting = [{ ...secured[0], fromStatus: "needs_review" as const, toStatus: "mastered" as const }];
+		expect(wentWell({ attempts: [], secured: lasting, titleOf, now: NOW })).toBe(
+			"Rounding big numbers is now Lasting.",
+		);
 	});
 
 	it("falls back to a clean solo flight", () => {

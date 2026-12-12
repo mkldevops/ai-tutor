@@ -46,6 +46,7 @@ test("the landing shows today's score, streak and confidence tiles with a status
 	await page.goto(missions, { waitUntil: "networkidle" });
 	await expect(page.getByTestId("mission")).toHaveAttribute("data-reason", "time_up");
 
+	await expect(page.getByTestId("went-well")).toHaveText(/ is now (Secure|Lasting)\.$/);
 	const tiles = page.getByTestId("landing-tiles");
 	const score = (await tiles.getByTestId("tile-score-value").textContent()) ?? "";
 	const [right, answered] = score.split("/").map(Number) as [number, number];

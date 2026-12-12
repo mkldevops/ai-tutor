@@ -96,7 +96,8 @@ function newlySecured(secured: readonly SecuredEvent[], day: string, titleOf: (c
 		)
 		.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 		.at(-1);
-	return latest ? `${titleOf(latest.objectiveCode)} is now Secure.` : null;
+	if (!latest) return null;
+	return `${titleOf(latest.objectiveCode)} is now ${latest.toStatus === "mastered" ? "Lasting" : "Secure"}.`;
 }
 
 function cleanSolo(attempts: readonly WellAttempt[]): string | null {
