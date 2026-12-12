@@ -4,6 +4,15 @@ import { PROGRAMME_BY_YEAR, programmeSteps } from "#/curriculum/programme";
 import { type CompetencyStatus, type NovaMode, novaModeOf, type Subject } from "#/domain/types";
 import { bestStreakOn } from "#/learning-engine/focus-streak";
 import {
+	type ConfidenceChange,
+	type StepProgress,
+	stepProgress,
+	type TodayScore,
+	todayConfidence,
+	todayScore,
+	wentWell,
+} from "#/learning-engine/landing";
+import {
 	type CompletedMission,
 	deferredReviews,
 	isActiveMission,
@@ -47,6 +56,16 @@ export type MissionMoveView = {
 
 export type FocusDay = { date: string; label: string; focused: boolean; today: boolean };
 
+export type TodayStep = {
+	id: string;
+	code: string;
+	title: string;
+	kind: "lesson" | "review";
+	finished: boolean;
+	status: CompetencyStatus;
+	progress: StepProgress | null;
+};
+
 export type NextRecall = { code: string; title: string; at: string; status: CompetencyStatus };
 
 export type MissionResponse = Mission & {
@@ -56,7 +75,10 @@ export type MissionResponse = Mission & {
 	deferredReviews: number;
 	timeBox: Pick<TimeBox, "limitMinutes" | "activeMs" | "spent" | "reason">;
 	focusDays: FocusDay[];
-	today: { id: string; code: string; title: string; kind: "lesson" | "review"; finished: boolean }[];
+	today: TodayStep[];
+	score: TodayScore | null;
+	confidence: ConfidenceChange | null;
+	wentWell: string | null;
 	nextRecall: NextRecall | null;
 	novaMode: NovaMode;
 	bestStreakToday: number;
@@ -182,7 +204,7 @@ async function missionContext(store: DataStore, student: MissionStudent, now: Da
 	};
 	const mission = todaysMission(input);
 	const statuses = new Map(competencies.map((c) => [c.objectiveCode, c.status]));
-	return { mission, position, statuses, input, box, activity, pendingReviews, inProgramme };
+	return { mission, position, statuses, input, box, activity, pendingReviews, inProgramme, secured: secured.rows };
 }
 
 export async function missionFor(
@@ -245,7 +267,7 @@ export async function getMission(deps: Deps, actor: Actor, studentId: string): P
 		timeBox: { limitMinutes: box.limitMinutes, activeMs: box.activeMs, spent: box.spent, reason: box.reason },
 		focusDays: focusWeek(activity.answers, now),
 		deferredReviews: deferredReviews(ctx.input),
-		today: todaysWork(activity.sessions, now),
+		...landingTiles(ctx, now),
 		nextRecall: nextRecall(ctx.pendingReviews, ctx.inProgramme, statuses, now, box.spent),
 		novaMode: novaModeOf(student.preferences),
 		bestStreakToday: bestStreakOn(activity.attempts, now),
@@ -263,18 +285,37 @@ export async function getMission(deps: Deps, actor: Actor, studentId: string): P
 	};
 }
 
-function todaysWork(sessions: readonly (ActivitySession & { objectiveCode: string })[], now: Date) {
+const titleOf = (code: string) => getObjective(code)?.title ?? code;
+
+type LandingContext = Pick<Awaited<ReturnType<typeof missionContext>>, "activity" | "statuses" | "secured">;
+
+function landingTiles({ activity, statuses, secured }: LandingContext, now: Date) {
 	const day = utcDay(now);
-	return sessions
+	const sessions = activity.sessions
 		.filter((s) => s.kind !== "extra" && utcDay(new Date(s.updatedAt)) === day)
-		.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-		.map((s) => ({
-			id: s.id,
-			code: s.objectiveCode,
-			title: getObjective(s.objectiveCode)?.title ?? s.objectiveCode,
-			kind: s.kind === "review" ? ("review" as const) : ("lesson" as const),
-			finished: s.completedAt !== null,
-		}));
+		.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+	const ids = new Set(sessions.map((s) => s.id));
+	const course = courseSessionIds(activity.sessions);
+	const attempts = activity.attempts.filter((a) => course.has(a.sessionId));
+	return {
+		today: sessions.map(
+			(s): TodayStep => ({
+				id: s.id,
+				code: s.objectiveCode,
+				title: titleOf(s.objectiveCode),
+				kind: s.kind === "review" ? "review" : "lesson",
+				finished: s.completedAt !== null,
+				status: statuses.get(s.objectiveCode) ?? "not_started",
+				progress: s.completedAt === null ? stepProgress(s.state) : null,
+			}),
+		),
+		score: todayScore(
+			attempts.filter((a) => ids.has(a.sessionId)),
+			now,
+		),
+		confidence: todayConfidence(sessions),
+		wentWell: wentWell({ attempts, secured, titleOf, now }),
+	};
 }
 
 function nextRecall(
@@ -293,7 +334,7 @@ function nextRecall(
 	const at = new Date(Math.max(Date.parse(first.dueAt), floor)).toISOString();
 	return {
 		code: first.objectiveCode,
-		title: getObjective(first.objectiveCode)?.title ?? first.objectiveCode,
+		title: titleOf(first.objectiveCode),
 		at,
 		status: statuses.get(first.objectiveCode) ?? "not_started",
 	};

@@ -12,6 +12,7 @@ import {
 	continueSession,
 	getSession,
 	overrideCompetency,
+	rateConfidence,
 	startSession,
 } from "./learning";
 import { getMission } from "./mission";
@@ -21,8 +22,15 @@ const DAY = 86_400_000;
 const NOW = new Date("2026-11-21T12:00:00.000Z");
 const prefs = { readingSupport: false, theme: "calm" as const };
 
-async function completeLesson(store: DataStore, actor: Actor, studentId: string, objectiveCode: string) {
-	let res = await startSession({ store, now: () => NOW }, actor, { studentId, objectiveCode, kind: "lesson" });
+async function completeLesson(
+	store: DataStore,
+	actor: Actor,
+	studentId: string,
+	objectiveCode: string,
+	started?: Awaited<ReturnType<typeof startSession>>,
+) {
+	let res =
+		started ?? (await startSession({ store, now: () => NOW }, actor, { studentId, objectiveCode, kind: "lesson" }));
 	while (res.view.phase !== "complete") {
 		if (res.view.phase === "instruction") {
 			res = await continueSession({ store }, actor, res.sessionId);
@@ -77,8 +85,24 @@ describe("getMission", () => {
 		await openLegacySession(store, english, "EN-Y3-GR-PRESENT-PERFECT");
 		await completeLesson(store, alice, maths, "MA-Y3-AS-MENTAL");
 		await completeLesson(store, alice, english, "EN-Y3-GR-PRESENT-PERFECT");
-		const { course: _a, today: _ta, timeBox: _xa, nextRecall: _ra, ...a } = await getMission(at(0), alice, maths);
-		const { course: _b, today: _tb, timeBox: _xb, nextRecall: _rb, ...b } = await getMission(at(0), alice, english);
+		const {
+			course: _a,
+			today: _ta,
+			timeBox: _xa,
+			nextRecall: _ra,
+			score: _sa,
+			wentWell: _wa,
+			...a
+		} = await getMission(at(0), alice, maths);
+		const {
+			course: _b,
+			today: _tb,
+			timeBox: _xb,
+			nextRecall: _rb,
+			score: _sb,
+			wentWell: _wb,
+			...b
+		} = await getMission(at(0), alice, english);
 		expect(a).toEqual(b);
 		expect(a).toMatchObject({ reason: "current", objectiveCode: "EN-Y3-SP-PREFIXES" });
 	});
@@ -227,5 +251,43 @@ describe("getMission", () => {
 		const sam = await addLearner("Sam");
 		const bob = await createFamilyForUser(store, "user-bob", "Bob family");
 		await expect(getMission(at(0), bob, sam)).rejects.toMatchObject({ code: "not_found" } satisfies Partial<AppError>);
+	});
+	it("computes the landing tiles server-side and keeps sprint answers out of today's score", async () => {
+		const sam = await addLearner("Sam");
+		const [first] = programmeSteps(3);
+		const code = first?.objectiveCode as string;
+		const empty = await getMission(at(0), alice, sam);
+		expect(empty).toMatchObject({ score: null, confidence: null, wentWell: null, today: [] });
+
+		const started = await startSession(at(0), alice, { studentId: sam, objectiveCode: code, kind: "lesson" });
+		await rateConfidence(at(0), alice, { sessionId: started.sessionId, moment: "before", value: 2 });
+		const halfway = await getMission(at(0), alice, sam);
+		expect(halfway.confidence).toBeNull();
+
+		await completeLesson(store, alice, sam, code, started);
+		const session = await store.learning_sessions.get(started.sessionId);
+		await rateConfidence(at(0), alice, { sessionId: started.sessionId, moment: "after", value: 4 });
+		const landed = await getMission(at(0), alice, sam);
+		const answers = (await store.assessment_attempts.listAll({ studentId: sam })).length;
+		expect(landed.score).toEqual({ right: answers, answered: answers });
+		expect(landed.confidence).toEqual({ before: 2, after: 4 });
+		expect(landed.today).toEqual([expect.objectContaining({ code, finished: true, status: "secure", progress: null })]);
+		expect(landed.wentWell).toBe(`${landed.today[0]?.title} is now Secure.`);
+
+		await store.assessment_attempts.create({
+			familyId: (await store.students.get(sam))?.familyId as string,
+			studentId: sam,
+			objectiveCode: code,
+			sessionId: session?.id as string,
+			mode: "sprint",
+			itemType: "numeric",
+			prompt: "1 + 1",
+			expected: "2",
+			response: "3",
+			correct: false,
+			hintsUsed: 0,
+		});
+		expect((await getMission(at(0), alice, sam)).score).toEqual(landed.score);
+		expect((await getMission(at(DAY), alice, sam)).score).toBeNull();
 	});
 });

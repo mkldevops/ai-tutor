@@ -1,7 +1,8 @@
 import type { CompetencyStatus } from "#/domain/types";
 import { WALL_TIME_FACTOR } from "#/learning-engine/time-box";
-import type { FocusDay, MissionMoveView, MissionResponse, NextRecall } from "#/server/services/mission";
+import type { FocusDay, MissionMoveView, MissionResponse, NextRecall, TodayStep } from "#/server/services/mission";
 import { SprintButton } from "./bonus-sprint";
+import { type StepChip, stepChip } from "./learning-map";
 import { Nova } from "./nova";
 import { formatDate, formatWeekday } from "./status";
 
@@ -126,6 +127,104 @@ export function RecallCard({ recall }: { recall: NextRecall }) {
 	);
 }
 
+const CHIP_STYLE: Partial<Record<StepChip["kind"], React.CSSProperties>> = {
+	lasting: { background: "var(--color-star)", color: "var(--color-space-800)" },
+	secure: { background: "transparent", color: "var(--color-star)", boxShadow: "inset 0 0 0 1px var(--color-star)" },
+	active: { background: "transparent", color: "var(--color-hint)", boxShadow: "inset 0 0 0 1px var(--color-hint)" },
+};
+
+export function TodaySteps({ steps }: { steps: TodayStep[] }) {
+	return (
+		<ul className="card space-y-2" aria-label="Done today" data-testid="landing-today">
+			{steps.map((t) => {
+				const chip = stepChip(t);
+				return (
+					<li key={t.id} className="flex items-center justify-between gap-3" data-testid="landing-step">
+						<span className="min-w-0 font-semibold">
+							{t.kind === "review" ? "Recall · " : ""}
+							{t.title}
+						</span>
+						<span className="chip shrink-0" style={CHIP_STYLE[chip.kind]} data-kind={chip.kind}>
+							{chip.label}
+						</span>
+					</li>
+				);
+			})}
+		</ul>
+	);
+}
+
+function StatTile({
+	label,
+	caption,
+	testId,
+	valueLabel,
+	children,
+}: {
+	label: string;
+	caption: string;
+	testId: string;
+	valueLabel: string;
+	children: React.ReactNode;
+}) {
+	return (
+		<div className="card min-w-0 space-y-1.5" data-testid={testId}>
+			<p className="meta">{label}</p>
+			<p className="font-display text-4xl leading-none font-bold tabular-nums sm:text-5xl">
+				<span className="sr-only">{valueLabel}</span>
+				<span aria-hidden="true" data-testid={`${testId}-value`}>
+					{children}
+				</span>
+			</p>
+			<p className="text-sm text-soft">{caption}</p>
+		</div>
+	);
+}
+
+export function LandingTiles({
+	mission,
+}: {
+	mission: Pick<MissionResponse, "score" | "bestStreakToday" | "confidence">;
+}) {
+	const { score, bestStreakToday: streak, confidence } = mission;
+	if (!score && streak === 0 && !confidence) return null;
+	return (
+		<div className="grid grid-cols-2 gap-3 sm:grid-cols-3" data-testid="landing-tiles">
+			{score && (
+				<StatTile
+					label="Today"
+					caption="answers right"
+					testId="tile-score"
+					valueLabel={`${score.right} of ${score.answered}`}
+				>
+					{score.right}
+					<span className="text-xl text-muted">/{score.answered}</span>
+				</StatTile>
+			)}
+			{streak > 0 && (
+				<StatTile
+					label="Best focus streak"
+					caption="right in a row, no hint"
+					testId="landing-streak"
+					valueLabel={String(streak)}
+				>
+					<span className="text-accent">{streak}</span>
+				</StatTile>
+			)}
+			{confidence && (
+				<StatTile
+					label="Confidence"
+					caption="before and after"
+					testId="tile-confidence"
+					valueLabel={`${confidence.before} of 5 before, ${confidence.after} of 5 after`}
+				>
+					{confidence.before} → {confidence.after}
+				</StatTile>
+			)}
+		</div>
+	);
+}
+
 export function MissionLanding({
 	mission,
 	name,
@@ -167,33 +266,16 @@ export function MissionLanding({
 							: `${name} has done today's ${timeBox.limitMinutes} minutes.`}{" "}
 						The course carries on next time. You can always do more after: extra practice below is still open.
 					</p>
+					{mission.wentWell && (
+						<p className="text-soft" data-testid="went-well">
+							{mission.wentWell}
+						</p>
+					)}
 				</div>
 				<Nova state="proud" size={160} className="mx-auto" />
 			</div>
-			{today.length > 0 && (
-				<ul className="card space-y-2" aria-label="Done today" data-testid="landing-today">
-					{today.map((t) => (
-						<li key={t.id} className="flex items-center justify-between gap-3">
-							<span className="font-semibold">
-								{t.kind === "review" ? "Recall · " : ""}
-								{t.title}
-							</span>
-							<span className="chip shrink-0">{t.finished ? "Finished" : "Carries on next time"}</span>
-						</li>
-					))}
-				</ul>
-			)}
-			{mission.bestStreakToday > 0 && (
-				<div className="card flex items-center gap-5" data-testid="landing-streak">
-					<p className="font-display text-5xl leading-none text-accent tabular-nums">{mission.bestStreakToday}</p>
-					<div>
-						<p className="meta">Best focus streak today</p>
-						<p className="mt-1 text-sm text-soft">
-							Right in a row, no hint. Mistakes in practice do not count against you.
-						</p>
-					</div>
-				</div>
-			)}
+			<LandingTiles mission={mission} />
+			{today.length > 0 && <TodaySteps steps={today} />}
 			{nextRecall && <RecallCard recall={nextRecall} />}
 			{mission.sprint.ready && onSprint && <SprintButton pending={sprintPending} onStart={onSprint} />}
 			<FocusWeek days={focusDays} />
