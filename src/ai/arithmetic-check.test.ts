@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findArithmeticErrors } from "./arithmetic-check";
+import { findArithmeticErrors, parseOperation } from "./arithmetic-check";
 
 describe("findArithmeticErrors", () => {
 	it("accepts correct calculations", () => {
@@ -21,5 +21,18 @@ describe("findArithmeticErrors", () => {
 	it("ignores fractions, remainders, missing-number boxes and words", () => {
 		const text = "6/9 = 2/3. 98 ÷ 4 = 24 r 2. 111 + ☐ = 121. A three-digit number = 3 digits. 98 ÷ 4 = 98/4.";
 		expect(findArithmeticErrors(text)).toEqual([]);
+	});
+});
+
+describe("parseOperation", () => {
+	it("reads multiplication and division questions", () => {
+		expect(parseOperation("72 × 1,000 = ?")).toMatchObject({ op: "×", left: 72, right: 1000, result: 72000 });
+		expect(parseOperation("4,500 ÷ 100 = ?")).toMatchObject({ op: "÷", left: 4500, right: 100, result: 45 });
+		expect(parseOperation("7.2 × ☐ = 7,200")).toMatchObject({ op: "×", left: 7.2, right: null, result: 7200 });
+	});
+
+	it("ignores other prompts", () => {
+		expect(parseOperation("Round 61,367 to the nearest 100")).toBeNull();
+		expect(parseOperation("352 + 200 = ?")).toBeNull();
 	});
 });

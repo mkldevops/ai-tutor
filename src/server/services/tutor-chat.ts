@@ -1,8 +1,9 @@
+import { NUM, type Operation, parseOperation } from "#/ai/arithmetic-check";
 import { type GuardEvent, guardReply, leaksAnswer, ReplyCutError } from "#/ai/reply-guard";
 import { getObjective } from "#/curriculum/england-nc";
 import { currentItem } from "#/learning-engine/lesson";
 import { rateLimit } from "../rate-limit";
-import type { DataStore, LearningSessionRecord } from "../store/types";
+import type { AttemptRecord, DataStore, LearningSessionRecord } from "../store/types";
 import { AppError, notFound } from "./errors";
 import { type Actor, audit } from "./family";
 
@@ -37,6 +38,8 @@ export const UNAVAILABLE_TEXT = "The AI tutor is not switched on for this family
 export const PAUSE_TEXT = "Okay, we can stop here. You can take a break or continue on your own.";
 export const HIDE_HISTORY_TEXT =
 	"You can use Hide Nova to close this chat. Saved messages will still be here when you open Nova again; hiding does not delete them.";
+
+export const ANSWER_BOX_TEXT = "That's it. Type it in the answer box.";
 
 const HIDE_HISTORY_REQUEST = /^(?:(?:please|nova) )?delete (?:the )?chat(?: please)?$/;
 
@@ -87,22 +90,88 @@ export function textAnswerForms(answer: string, prompt: string): string[] {
 	return forms;
 }
 
-export function lessonContext(session: LearningSessionRecord): string {
+export function currentOperation(session: LearningSessionRecord): Operation | null {
+	if (session.state.phase !== "guided") return null;
+	const item = currentItem(session.state);
+	return item ? parseOperation(item.prompt) : null;
+}
+
+const SIGNED_NUMBERS = new RegExp(String.raw`(?<![\d.])[-−]?(?:${NUM})`, "g");
+const numbersIn = (text: string) =>
+	[...text.matchAll(SIGNED_NUMBERS)].map((m) => Number(m[0].replace(/,/g, "").replace("−", "-")));
+const SUBMISSION_WORDS = new Set(
+	"so is it it's its i think the answer maybe then ok okay that would be equals makes get got my".split(" "),
+);
+
+const isSubmission = (rest: string) =>
+	rest
+		.toLowerCase()
+		.replace(/[’]/g, "'")
+		.replace(/[×÷*+\-−=?.!,☐]/g, " ")
+		.split(/\s+/)
+		.every((word) => word === "" || word === "x" || SUBMISSION_WORDS.has(word));
+
+// Only a short submission of the answer counts: not "is it 90 or 95?", "95 is wrong" or "Will you help me?".
+export function childGaveAnswer(session: LearningSessionRecord, message: string, forbidden: string[]): boolean {
+	const item = session.state.phase === "guided" ? currentItem(session.state) : null;
+	if (!item || forbidden.length === 0 || !leaksAnswer(message, [item.answer])) return false;
+	const answer = Number(item.answer.replace(/,/g, ""));
+	if (Number.isFinite(answer)) {
+		const given = new Set(numbersIn(message).filter((n) => !numbersIn(item.prompt).includes(n)));
+		return given.size === 1 && given.has(answer) && isSubmission(message.replace(SIGNED_NUMBERS, " "));
+	}
+	const others = (item.choices ?? []).filter((c) => c !== item.answer && !item.answer.includes(c));
+	const escaped = item.answer.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	const rest = message.replace(new RegExp(escaped, "gi"), " ");
+	return !leaksAnswer(message, others) && isSubmission(rest);
+}
+
+const DESCRIBE_OPERATION: Record<Operation["op"], string> = {
+	"×": "It is a multiplication (×), not a division: the number gets bigger.",
+	"÷": "It is a division (÷), not a multiplication: the number gets smaller.",
+};
+
+const quote = (text: string, max = 40) => `"${text.replace(/\s+/g, " ").trim().slice(0, max)}"`;
+
+export type LessonContextExtras = { previous?: AttemptRecord | null; repeatedRequest?: string | null };
+
+export function lessonContext(session: LearningSessionRecord, extras: LessonContextExtras = {}): string {
 	const objective = getObjective(session.objectiveCode);
 	const lines = [
 		"This is the current lesson context for this turn. Earlier chat may refer to previous questions or examples; do not treat them as the current question.",
 		`Subject: ${objective?.subject === "english" ? "English (spelling, grammar and punctuation)" : "Maths"}`,
 		`Objective: ${objective?.statement ?? session.objectiveCode}`,
 	];
+	const item = session.state.phase === "instruction" ? null : currentItem(session.state);
 	if (session.state.phase === "instruction") {
 		lines.push("The child is reading the explanation before practice.");
-	} else {
-		const item = currentItem(session.state);
-		if (item) {
-			lines.push(`The child is working on this practice question: "${item.prompt}".`);
-			if (item.choices) lines.push(`The choices are: ${item.choices.map((c) => `"${c}"`).join(", ")}.`);
-			lines.push("Do not give its answer or the final result. Guide with one small step or a question.");
-		}
+	} else if (item) {
+		lines.push(`The child is working on this practice question: "${item.prompt}".`);
+		const operation = parseOperation(item.prompt);
+		if (operation) lines.push(DESCRIBE_OPERATION[operation.op]);
+		if (item.choices) lines.push(`The choices are: ${item.choices.map((c) => `"${c}"`).join(", ")}.`);
+		lines.push("Do not give its answer or the final result. Guide with one small step or a question.");
+	}
+	const { previous, repeatedRequest } = extras;
+	if (previous) {
+		const forbidden = forbiddenAnswers(session);
+		const showExpected =
+			previous.prompt !== item?.prompt &&
+			previous.expected !== item?.answer &&
+			!leaksAnswer(previous.expected, forbidden);
+		lines.push(
+			`The question just before, already answered in this lesson, was "${previous.prompt}". The child answered ${quote(
+				previous.response,
+			)}, which was ${previous.correct ? "correct" : "incorrect"}.${
+				showExpected ? ` Its expected answer was "${previous.expected}".` : ""
+			}`,
+			"When the child seems to disagree, first check whether they mean the question just before or the current one. Say which question you are talking about; do not tell them they are wrong about the other one.",
+		);
+	}
+	if (repeatedRequest) {
+		lines.push(
+			`The child has asked ${quote(repeatedRequest)} again, so your last reply did not help. Do not give another example of the same kind: switch mode, for example walk through the place value columns one step at a time, or explain what the question asks.`,
+		);
 	}
 	return lines.join("\n");
 }
@@ -162,6 +231,14 @@ export async function startTutorChat(
 		{ role: "user", content: message },
 	];
 	const forbidden = forbiddenAnswers(session);
+	const operation = currentOperation(session);
+	const [previous] = await store.assessment_attempts.list(
+		{ sessionId: session.id, familyId: session.familyId },
+		{ limit: 1, latest: true },
+	);
+	const lastAsked = history.filter((m) => m.role === "user").at(-1)?.text;
+	const repeatedRequest = lastAsked && lastAsked.trim().toLowerCase() === message.toLowerCase() ? message : null;
+	const context = lessonContext(session, { previous: previous ?? null, repeatedRequest });
 	const started = Date.now();
 	const controller = new AbortController();
 	const signal = abortSignal ? AbortSignal.any([abortSignal, controller.signal]) : controller.signal;
@@ -172,15 +249,26 @@ export async function startTutorChat(
 		try {
 			signal.throwIfAborted();
 			const paused = isPauseRequest(message);
+			const answered = !paused && childGaveAnswer(session, message, forbidden);
 			if (paused) outcome = "paused";
-			const source = paused
-				? (async function* () {
-						yield HIDE_HISTORY_REQUEST.test(normaliseControlRequest(message)) ? HIDE_HISTORY_TEXT : PAUSE_TEXT;
-					})()
-				: await streamer(turns, lessonContext(session), signal);
+			if (answered) outcome = "answer_in_chat";
+			const canned = paused
+				? HIDE_HISTORY_REQUEST.test(normaliseControlRequest(message))
+					? HIDE_HISTORY_TEXT
+					: PAUSE_TEXT
+				: answered
+					? ANSWER_BOX_TEXT
+					: null;
+			const source =
+				canned !== null
+					? (async function* () {
+							yield canned;
+						})()
+					: await streamer(turns, context, signal);
 			for await (const event of guardReply(source, {
-				forbiddenAnswers: forbidden,
+				forbiddenAnswers: canned === null ? forbidden : [],
 				maxChars: TUTOR_CHAT_LIMITS.replyChars,
+				operation: canned === null ? operation : null,
 			})) {
 				if (signal.aborted) break;
 				reply += event.text;
