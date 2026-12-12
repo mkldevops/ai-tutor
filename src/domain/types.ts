@@ -11,6 +11,7 @@ export type FamilyRole = z.infer<typeof familyRoleSchema>;
 
 export const evidenceModeSchema = z.enum(["diagnostic", "guided", "independent", "review"]);
 export type EvidenceMode = z.infer<typeof evidenceModeSchema>;
+export type AttemptMode = EvidenceMode | "sprint";
 
 export const itemTypeSchema = z.enum([
 	"numeric",
@@ -53,7 +54,11 @@ export const studentPreferencesSchema = z.object({
 	voice: z.boolean().optional(),
 	novaMode: novaModeSchema.optional(),
 });
-export type StudentPreferences = z.infer<typeof studentPreferencesSchema>;
+export type SprintRunPreference = { runId: string; startedAt: string; seed: string; bestBefore: number };
+export type StudentPreferences = z.infer<typeof studentPreferencesSchema> & {
+	sprint?: SprintRunPreference;
+	sprintBest?: number;
+};
 
 export function novaModeOf(preferences: unknown): NovaMode {
 	if (typeof preferences !== "object" || preferences === null) return "coach";

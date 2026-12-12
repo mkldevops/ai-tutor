@@ -32,6 +32,7 @@ import {
 import { isActiveMission, type Mission } from "#/learning-engine/mission";
 import { countFailedAssessments } from "#/learning-engine/programme";
 import { nextReviewDate } from "#/learning-engine/scheduling";
+import { evidenceAttempts } from "#/learning-engine/sprint";
 import { spentBeforeLastEvent, timeBox } from "#/learning-engine/time-box";
 import type { CompetencyRecord, DataStore, LearningSessionRecord } from "../store/types";
 import { takeTestSeed } from "../test-seed";
@@ -238,7 +239,10 @@ export async function failedAssessmentsOn(
 		store.assessment_attempts.listAll({ ...scope, objectiveCode }),
 	]);
 	const completed = new Set(sessions.filter((s) => s.completedAt !== null).map((s) => s.id));
-	return countFailedAssessments(summariseSessions(attempts.filter((a) => completed.has(a.sessionId))), policy);
+	return countFailedAssessments(
+		summariseSessions(evidenceAttempts(attempts).filter((a) => completed.has(a.sessionId))),
+		policy,
+	);
 }
 
 export async function getSession(deps: Deps, actor: Actor, sessionId: string) {
@@ -341,7 +345,7 @@ export async function recomputeCompetency(
 	const { store } = deps;
 	const attempts = await store.assessment_attempts.listAll({ studentId, objectiveCode });
 	const decision = evaluateMastery(
-		attempts.map((a) => ({
+		evidenceAttempts(attempts).map((a) => ({
 			sessionId: a.sessionId,
 			mode: a.mode,
 			itemType: a.itemType,
@@ -482,7 +486,7 @@ export async function getStudentProgress(deps: Deps, actor: Actor, studentId: st
 		store.learning_sessions.list({ studentId }, { latest: true }),
 		store.learning_sessions.list({ studentId, completedAt: null }, { latest: true }),
 		store.mastery_events.list({ studentId }, { latest: true }),
-		store.assessment_attempts.list({ studentId }, { limit: ATTEMPT_WINDOW, latest: true }),
+		store.assessment_attempts.list({ studentId }, { limit: ATTEMPT_WINDOW, latest: true }).then(evidenceAttempts),
 	]);
 	return {
 		student,

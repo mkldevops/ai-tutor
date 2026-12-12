@@ -6,6 +6,7 @@ import {
 	objectiveLongitudinal,
 } from "#/learning-engine/longitudinal";
 import { DEFAULT_POLICY, type MasteryPolicy } from "#/learning-engine/mastery";
+import { evidenceAttempts } from "#/learning-engine/sprint";
 import type { DataStore } from "../store/types";
 import { type Actor, requireStudent } from "./family";
 import { allowedObjectives } from "./learning";
@@ -58,7 +59,7 @@ export async function getStudentOutcomes(deps: Deps, actor: Actor, studentId: st
 			subject: o.subject,
 			...objectiveLongitudinal({
 				objectiveCode: o.code,
-				attempts: (attemptsBy.get(o.code) ?? []).map((a) => ({
+				attempts: evidenceAttempts(attemptsBy.get(o.code) ?? []).map((a) => ({
 					sessionId: a.sessionId,
 					mode: a.mode,
 					itemType: a.itemType,

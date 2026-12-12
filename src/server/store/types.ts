@@ -1,7 +1,7 @@
 import type {
+	AttemptMode,
 	CompetencyStatus,
 	Confidence,
-	EvidenceMode,
 	FamilyRole,
 	ItemType,
 	ProgrammeSettings,
@@ -42,7 +42,7 @@ export type AttemptRecord = BaseRecord & {
 	studentId: string;
 	objectiveCode: string;
 	sessionId: string;
-	mode: EvidenceMode;
+	mode: AttemptMode;
 	itemType: ItemType;
 	prompt: string;
 	expected: string;

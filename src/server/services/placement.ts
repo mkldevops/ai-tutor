@@ -2,6 +2,7 @@ import { PROGRAMME_BY_YEAR, type ProgrammeYear, programmeSteps } from "#/curricu
 import type { CompetencyStatus } from "#/domain/types";
 import { summariseSessions } from "#/learning-engine/mastery";
 import { countFailedAssessments, type ProgrammePosition, programmePosition } from "#/learning-engine/programme";
+import { evidenceAttempts } from "#/learning-engine/sprint";
 import type { BaseRecord, DataStore, StudentRecord, Table, TableMap, TableName } from "../store/types";
 import { skippedCodes } from "./programme-settings";
 
@@ -49,7 +50,7 @@ const isProgrammeYear = (year: number): year is ProgrammeYear => year in PROGRAM
 export async function placeLearner(store: ReadOnlyStore, student: StudentRecord): Promise<LearnerPlacement> {
 	const [competencies, attempts, reviews] = await Promise.all([
 		store.student_competencies.listAll({ studentId: student.id }),
-		store.assessment_attempts.listAll({ studentId: student.id }),
+		store.assessment_attempts.listAll({ studentId: student.id }).then(evidenceAttempts),
 		store.revision_schedules.listAll({ studentId: student.id, status: "pending" }),
 	]);
 	const sequence = isProgrammeYear(student.yearGroup) ? programmeSteps(student.yearGroup) : [];

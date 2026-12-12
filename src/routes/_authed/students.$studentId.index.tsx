@@ -12,7 +12,7 @@ import { useProgress } from "#/components/student-progress";
 import type { NovaMode, SessionKind } from "#/domain/types";
 import { isActiveMission } from "#/learning-engine/mission";
 import type { StepState } from "#/learning-engine/programme";
-import { getMissionFn, setNovaModeFn, startSessionFn } from "#/server/functions";
+import { getMissionFn, setNovaModeFn, sprintFn, startSessionFn } from "#/server/functions";
 import type { Course, CourseStep, CourseUnit, MissionResponse } from "#/server/services/mission";
 
 export const Route = createFileRoute("/_authed/students/$studentId/")({
@@ -34,6 +34,14 @@ function MissionsTab() {
 		}
 	});
 
+	const sprint = useAction(async () => {
+		const res = await sprintFn({ data: { action: "start", studentId: student.id } });
+		await router.navigate({
+			to: "/students/$studentId/sprint/$runId",
+			params: { studentId: student.id, runId: res.runId },
+		});
+	});
+
 	const setMode = useAction(async (mode: NovaMode) => {
 		await setNovaModeFn({ data: { studentId: student.id, mode } });
 		await router.invalidate();
@@ -42,7 +50,12 @@ function MissionsTab() {
 	return (
 		<div className="space-y-6">
 			{mission.reason === "time_up" ? (
-				<MissionLanding mission={mission} name={student.displayName} />
+				<MissionLanding
+					mission={mission}
+					name={student.displayName}
+					sprintPending={sprint.pending}
+					onSprint={() => void sprint.run()}
+				/>
 			) : (
 				<MissionHero
 					mission={mission}
@@ -56,6 +69,7 @@ function MissionsTab() {
 			)}
 			<ErrorBox error={start.error} />
 			<ErrorBox error={setMode.error} />
+			<ErrorBox error={sprint.error} />
 			<CoursePath course={mission.course} name={student.displayName} />
 			<ExtraPractice
 				studentId={student.id}

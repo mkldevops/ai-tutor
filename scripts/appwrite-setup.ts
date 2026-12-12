@@ -75,7 +75,12 @@ export const SCHEMA: TableSpec[] = [
 			id("studentId"),
 			id("sessionId"),
 			{ kind: "string", key: "objectiveCode", size: 40, required: true },
-			{ kind: "enum", key: "mode", elements: ["diagnostic", "guided", "independent", "review"], required: true },
+			{
+				kind: "enum",
+				key: "mode",
+				elements: ["diagnostic", "guided", "independent", "review", "sprint"],
+				required: true,
+			},
 			{
 				kind: "enum",
 				key: "itemType",

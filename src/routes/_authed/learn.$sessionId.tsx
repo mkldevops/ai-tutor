@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { AnswerFeedback, AnswerSaved } from "#/components/answer-feedback";
+import { moveChoiceFocus } from "#/components/choice-focus";
 import { ConceptMotion } from "#/components/concept-motion";
 import { ConfidenceScale } from "#/components/confidence-scale";
 import { DigitSlide } from "#/components/digit-slide";
@@ -580,17 +581,4 @@ function VoiceControls({
 			{listener.error && <p className="text-sm text-soft">{listener.error}</p>}
 		</div>
 	);
-}
-
-const CHOICE_STEPS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2 };
-
-function moveChoiceFocus(e: KeyboardEvent<HTMLFieldSetElement>) {
-	const step = CHOICE_STEPS[e.key];
-	if (!step) return;
-	const buttons = [...e.currentTarget.querySelectorAll("button")];
-	const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
-	if (current < 0) return;
-	e.preventDefault();
-	const count = buttons.length;
-	buttons[(((current + step) % count) + count) % count]?.focus();
 }

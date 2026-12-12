@@ -524,6 +524,34 @@ export const sessionActionFn = createServerFn({ method: "POST" })
 		}),
 	);
 
+export const sprintFn = createServerFn({ method: "POST" })
+	.validator(
+		z.discriminatedUnion("action", [
+			z.object({ action: z.literal("start"), studentId: idSchema }),
+			z.object({ action: z.literal("get"), studentId: idSchema, runId: idSchema }),
+			z.object({
+				action: z.literal("answer"),
+				studentId: idSchema,
+				runId: idSchema,
+				position: z.number().int().min(0).max(1000),
+				response: answerInputSchema,
+			}),
+		]),
+	)
+	.handler(({ data }) =>
+		guard(async () => {
+			const { requireActor } = await import("./session");
+			const { getServerContext } = await import("./context");
+			const sprint = await import("./services/sprint");
+			const { actor } = await requireActor();
+			const { store, now } = getServerContext();
+			const deps = { store, now };
+			if (data.action === "start") return sprint.startSprint(deps, actor, data.studentId);
+			if (data.action === "get") return sprint.getSprint(deps, actor, data.studentId, data.runId);
+			return sprint.answerSprint(deps, actor, data);
+		}),
+	);
+
 export const askTutorFn = createServerFn({ method: "POST" })
 	.validator(z.object({ sessionId: idSchema }))
 	.handler(({ data }) =>
