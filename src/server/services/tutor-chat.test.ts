@@ -10,6 +10,7 @@ import type { DataStore } from "../store/types";
 import { deleteStudent } from "./deletion";
 import { type Actor, createFamilyForUser, createStudent, exportStudentData } from "./family";
 import { answerSession, continueSession, startSession } from "./learning";
+import { setMissionMinutes } from "./pace";
 import { placeAt } from "./programme-fixtures";
 import {
 	ANSWER_BOX_TEXT,
@@ -107,6 +108,30 @@ describe("tutor chat", () => {
 		const logs = await store.audit_logs.list({ action: "tutor.chat" });
 		expect(logs).toHaveLength(1);
 		expect(JSON.stringify(logs[0]?.detail)).not.toContain("zeros");
+	});
+
+	it("tells Nova when today's mission time is up", async () => {
+		const sessionId = await lessonAt("guided");
+		await setMissionMinutes(store, alice, studentId, 5);
+		const contextAt = async (minutes: number) => {
+			const seen: { context?: string } = {};
+			resetRateLimits();
+			const now = () => new Date(Date.now() + minutes * 60_000);
+			await drain(
+				await startTutorChat(deps({ now, createStreamer: () => fakeStreamer(["Ok."], seen) }), alice, {
+					sessionId,
+					message: "why cant i answer the question",
+				}),
+			);
+			return seen.context ?? "";
+		};
+		expect(await contextAt(0)).not.toContain("mission time is up");
+		const finishing = await contextAt(11);
+		expect(finishing).toContain("Today's mission time is up.");
+		expect(finishing).toContain("may still finish the question on screen");
+		const over = await contextAt(13);
+		expect(over).toContain("cannot answer more mission questions today");
+		expect(over).toContain("extra practice");
 	});
 
 	it("sends prior turns back to the model", async () => {
