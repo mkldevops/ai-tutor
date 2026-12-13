@@ -93,6 +93,7 @@ export const SCHEMA: TableSpec[] = [
 			{ kind: "boolean", key: "correct", required: true },
 			{ kind: "integer", key: "hintsUsed", required: true, min: 0, max: 100 },
 			{ kind: "string", key: "templateKey", size: 80 },
+			{ kind: "integer", key: "responseMs", min: 0, max: 600000 },
 		],
 		indexes: [
 			{ key: "by_student", columns: ["studentId"] },

@@ -15,10 +15,12 @@ function SprintPage() {
 	const { student } = useProgress();
 	const loaded = Route.useLoaderData();
 	const [sprint, setSprint] = useState<SprintView>(loaded);
-	const act = useAction(async (data: { action: "get" } | { action: "answer"; position: number; response: string }) => {
-		const next = await sprintFn({ data: { ...data, studentId: student.id, runId: sprint.runId } });
-		setSprint(next);
-	});
+	const act = useAction(
+		async (data: { action: "get" } | { action: "answer"; position: number; response: string; responseMs?: number }) => {
+			const next = await sprintFn({ data: { ...data, studentId: student.id, runId: sprint.runId } });
+			setSprint(next);
+		},
+	);
 
 	return (
 		<div className="space-y-4">
@@ -26,7 +28,9 @@ function SprintPage() {
 				studentId={student.id}
 				sprint={sprint}
 				pending={act.pending}
-				onAnswer={(response) => void act.run({ action: "answer", position: sprint.position, response })}
+				onAnswer={(response, responseMs) =>
+					void act.run({ action: "answer", position: sprint.position, response, responseMs })
+				}
 				onTimeUp={() => void act.run({ action: "get" })}
 			/>
 			<ErrorBox error={act.error} />

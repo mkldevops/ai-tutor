@@ -77,12 +77,13 @@ describe("bonus sprint", () => {
 		return sprintItem(run.seed, view.position, await sprintCodes(store, student), seen).answer;
 	}
 
-	const answer = async (view: SprintView, right = true) =>
+	const answer = async (view: SprintView, right = true, responseMs?: number) =>
 		answerSprint(deps(), alice, {
 			studentId: sam,
 			runId: view.runId,
 			position: view.position,
 			response: right ? await expected(view) : "999999",
+			...(responseMs === undefined ? {} : { responseMs }),
 		});
 
 	it("only opens once a step is Secure or Lasting and after the mission has landed", async () => {
@@ -113,6 +114,17 @@ describe("bonus sprint", () => {
 		expect(attempts).toHaveLength(3);
 		expect(attempts.every((a) => a.mode === "sprint" && a.hintsUsed === 0 && a.objectiveCode === FIRST)).toBe(true);
 		expect(attempts.every((a) => a.templateKey?.startsWith(`${FIRST}:`))).toBe(true);
+	});
+
+	it("stores the clamped response time when sent and leaves it out when not", async () => {
+		await land();
+		let view = await startSprint(deps(), alice, sam);
+		view = await answer(view, true, 1_234.6);
+		view = await answer(view, false, 9_999_999);
+		view = await answer(view);
+		const attempts = await store.assessment_attempts.listAll({ sessionId: view.runId });
+		expect(attempts.map((a) => a.responseMs)).toEqual([1_235, 600_000, undefined]);
+		expect(attempts[2]).not.toHaveProperty("responseMs");
 	});
 
 	it("ignores a stale position instead of logging a second answer", async () => {

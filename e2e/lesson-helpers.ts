@@ -124,3 +124,12 @@ export async function startMission(page: Page, objectiveCode: string) {
 	await expect(page.getByTestId(`step-${objectiveCode}`)).toHaveAttribute("data-state", "current");
 	await mission.getByRole("button", { name: "Launch mission" }).click();
 }
+
+export async function expectTimedAttempts(page: Page, sessionId: string, count?: number) {
+	const res = await page.request.get(`/api/test-attempts?sessionId=${sessionId}`);
+	expect(res.ok()).toBe(true);
+	const attempts = (await res.json()) as { responseMs?: number }[];
+	if (count !== undefined) expect(attempts).toHaveLength(count);
+	expect(attempts.length).toBeGreaterThan(0);
+	for (const a of attempts) expect(a.responseMs).toBeGreaterThan(0);
+}

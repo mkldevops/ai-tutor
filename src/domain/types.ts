@@ -135,3 +135,4 @@ export function toPublicItem(item: Item): PublicItem {
 }
 
 export const answerInputSchema = z.string().trim().min(1).max(64);
+export const responseMsSchema = z.number().optional().catch(undefined);

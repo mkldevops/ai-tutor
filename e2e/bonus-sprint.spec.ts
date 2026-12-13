@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { programmeSteps } from "../src/curriculum/programme";
-import { addLearner, answerCurrent, completeLesson, signUp, startMission } from "./lesson-helpers";
+import { addLearner, answerCurrent, completeLesson, expectTimedAttempts, signUp, startMission } from "./lesson-helpers";
 
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.122" } });
 test.skip(
@@ -75,6 +75,7 @@ test("a 60-second sprint after landing scores right answers and keeps the course
 	await expect(result.getByTestId("sprint-best")).toHaveText("Best sprint: 3");
 
 	const runUrl = page.url();
+	await expectTimedAttempts(page, new URL(runUrl).pathname.split("/").pop() ?? "", 4);
 	await page.goto(runUrl, { waitUntil: "networkidle" });
 	await expect(page.getByTestId("sprint-result-score")).toHaveText("3/4");
 

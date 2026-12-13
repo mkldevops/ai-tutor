@@ -17,6 +17,7 @@ import { recallUnlock } from "#/components/mission-day";
 import { Nova } from "#/components/nova";
 import { AskNovaPill, FocusStreakBar } from "#/components/nova-quiet";
 import { novaStateForLesson } from "#/components/nova-state";
+import { useResponseTimer } from "#/components/response-timer";
 import { formatDate, formatWeekday, StatusBadge } from "#/components/status";
 import { TutorChat } from "#/components/tutor-chat";
 import type { Feedback } from "#/learning-engine/lesson";
@@ -31,7 +32,7 @@ export const Route = createFileRoute("/_authed/learn/$sessionId")({
 
 type Session = Awaited<ReturnType<typeof getSessionFn>>;
 type SessionAction =
-	| { action: "answer"; response: string }
+	| { action: "answer"; response: string; responseMs?: number }
 	| { action: "hint" | "continue" }
 	| { action: "confidence"; moment: "before" | "after"; value: number };
 
@@ -76,6 +77,7 @@ function LessonPage() {
 		}
 	});
 	const spokenKey = view.item ? `${view.item.id}:${view.position}` : view.phase;
+	const readResponseMs = useResponseTimer(view.item && !gate && !saved ? spokenKey : null);
 	const lastSpoken = useRef<string | null>(null);
 	const lastHint = useRef<string | null>(null);
 
@@ -134,7 +136,7 @@ function LessonPage() {
 
 	const submit = (value: string) => {
 		if (!value.trim() || act.pending) return;
-		void act.run({ action: "answer", response: value.trim() });
+		void act.run({ action: "answer", response: value.trim(), responseMs: readResponseMs() });
 	};
 
 	const chatAvailable = CHAT_PHASES.has(view.phase) && !gate && !saved;

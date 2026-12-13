@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addLearner, completeLesson, placeOnStep, signUp, startMission } from "./lesson-helpers";
+import { addLearner, completeLesson, expectTimedAttempts, placeOnStep, signUp, startMission } from "./lesson-helpers";
 
 test("two learners complete separate lessons with isolated progress", async ({ page, browser }) => {
 	const email = `parent-${Date.now()}@example.test`;
@@ -27,6 +27,9 @@ test("two learners complete separate lessons with isolated progress", async ({ p
 		.click();
 	await expect(page.getByTestId("confidence")).toHaveCount(0);
 	await completeLesson(page, { wrongInGuided: 1 });
+	if (!process.env.E2E_BASE_URL && process.env.E2E_DATA_BACKEND !== "appwrite") {
+		await expectTimedAttempts(page, new URL(page.url()).pathname.split("/").pop() ?? "");
+	}
 
 	const result = page.getByTestId("result");
 	await result
