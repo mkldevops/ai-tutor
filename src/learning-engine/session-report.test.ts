@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { attemptMistake } from "./misconception-feedback";
 import { median, SESSION_REPORT_THRESHOLDS, type SessionDay, sessionReport } from "./session-report";
 import {
+	buildDay,
 	DIGIT_VALUE,
 	december11,
 	december12,
@@ -42,6 +43,26 @@ describe("attemptMistake", () => {
 		expect(
 			attemptMistake(attempt("MA-Y4-FR-DIV10-100", { prompt: "7 ÷ 10 = ?", expected: "0.7", response: "7" })),
 		).toBe("powers10.decimal_point");
+	});
+
+	it("reads the generated ×/÷ word problems as equations", () => {
+		const box = {
+			objectiveCode: POWERS,
+			itemType: "word_problem" as const,
+			prompt: "One box holds 43.3 kg of rice. How many kg do 10 boxes hold?",
+			expected: "433",
+			response: "4.33",
+			correct: false,
+		};
+		expect(attemptMistake(box)).toBe("powers10.wrong_direction");
+		const juice = {
+			...box,
+			prompt: "7.5 litres of juice are shared equally into 100 bottles. How many litres in each bottle?",
+			expected: "0.075",
+			response: "750",
+		};
+		expect(attemptMistake(juice)).toBe("powers10.wrong_direction");
+		expect(attemptMistake({ ...box, prompt: "A box holds rice." })).toBeNull();
 	});
 
 	it("ignores right answers, unrelated objectives and answers with no recognisable pattern", () => {
@@ -179,6 +200,36 @@ describe("sessionReport empty and partial states", () => {
 		const day = december12();
 		const report = sessionReport({ ...day, day: "2026-12-13" }, null);
 		expect(report.answers).toBe(0);
+	});
+
+	it("does not compare a rating with part of a session that crossed midnight", () => {
+		const day = december12();
+		const split = {
+			...day,
+			sessions: day.sessions.map((s) => (s.id === "s12-review" ? { ...s, updatedAt: "2026-12-13T00:05:00.000Z" } : s)),
+		};
+		expect(sessionReport(split, null).confidence).toEqual([]);
+	});
+
+	it("keeps a change of exactly the threshold", () => {
+		const prev = buildDay(
+			"2026-12-11",
+			"2026-12-11T16:00:00.000Z",
+			40_000,
+			"v1",
+			[{ id: "a", code: ROUND, kind: "extra" }],
+			(i) => ({ answer: KEPT_TAIL, correct: i < 2, ms: 5000 }),
+		);
+		const today = buildDay(
+			"2026-12-12",
+			"2026-12-12T16:00:00.000Z",
+			40_000,
+			"v1",
+			[{ id: "b", code: ROUND, kind: "extra" }],
+			(i) => ({ answer: KEPT_TAIL, correct: i < 3, ms: 5000 }),
+		);
+		expect(sessionReport(today, prev).sinceLast?.improved.map((s) => s.code)).toEqual([ROUND]);
+		expect(sessionReport(prev, today).sinceLast?.worse.map((s) => s.code)).toEqual([ROUND]);
 	});
 
 	it("uses a single threshold table", () => {

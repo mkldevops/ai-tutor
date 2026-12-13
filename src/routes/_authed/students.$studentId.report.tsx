@@ -53,7 +53,9 @@ function SessionReportPage() {
 				<SessionReportView report={report} name={name} />
 			) : (
 				<p className="card text-ink-soft" data-testid="session-report-empty">
-					{name} has no mission answers yet. A report appears here after each day of practice.
+					{page.truncated
+						? `${name}'s history is too long to read a full day here.`
+						: `${name} has no mission answers yet. A report appears here after each day of practice.`}
 				</p>
 			)}
 		</section>

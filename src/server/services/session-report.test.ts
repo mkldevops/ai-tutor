@@ -6,7 +6,7 @@ import { createMemoryStore } from "../store/memory-store";
 import type { DataStore } from "../store/types";
 import { type Actor, createFamilyForUser, createStudent, setNovaMode } from "./family";
 import { answerSession, continueSession, type SessionResponse, startSession } from "./learning";
-import { recordMissionFeeling } from "./learning-events";
+import { recordClientLearningEvent, recordMissionFeeling } from "./learning-events";
 import { placeAt } from "./programme-fixtures";
 import { getSessionReport } from "./session-report";
 
@@ -214,6 +214,26 @@ describe("getSessionReport", () => {
 			[CODE, "lesson"],
 			[CODE, "extra"],
 		]);
+	});
+
+	it("drops a day the history window cuts, even when it is the only one", async () => {
+		await lesson(store, alice, sam);
+		const page = await getSessionReport({ store, maxRows: 5 }, alice, sam);
+		expect(page).toMatchObject({ truncated: true, days: [], report: null });
+	});
+
+	it("counts events from a session left before its first answer, and reads the mode of that day", async () => {
+		await setNovaMode(store, alice, sam, "quiet");
+		await lesson(store, alice, sam);
+		const extra = await startSession({ store }, alice, { studentId: sam, objectiveCode: CODE, kind: "extra" });
+		await recordClientLearningEvent(store, alice, { sessionId: extra.sessionId, name: "lesson_exit" });
+		vi.setSystemTime(Date.now() + 2 * DAY);
+		for (let i = 0; i < 3; i++) await setNovaMode(store, alice, sam, i % 2 === 0 ? "coach" : "quiet");
+		await setNovaMode(store, alice, sam, "coach");
+
+		const report = (await getSessionReport({ store }, alice, sam)).report;
+		expect(report?.lessonExits).toBe(1);
+		expect(report?.nova.quietMode).toBe(true);
 	});
 
 	it("drops the oldest listed day when the history window is cut", async () => {

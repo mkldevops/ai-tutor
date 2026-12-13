@@ -12,9 +12,8 @@ import { programmeSettingsOf } from "./programme-settings";
 type Deps = { store: DataStore; maxRows?: number };
 
 export const REPORT_DAYS = 14;
-const MODE_HISTORY = 50;
 const STATUS_HISTORY = 200;
-const FEELING_HISTORY = 30;
+const FEELING_HISTORY = 5;
 
 export type SessionReportPage = {
 	student: { id: string; displayName: string; yearGroup: number };
@@ -24,6 +23,8 @@ export type SessionReportPage = {
 };
 
 const dayOf = (iso: string) => utcDay(new Date(iso));
+const DAY_MS = 86_400_000;
+const endOf = (day: string) => new Date(Date.parse(`${day}T00:00:00.000Z`) + DAY_MS).toISOString();
 
 async function sessionDay(
 	store: DataStore,
@@ -31,22 +32,27 @@ async function sessionDay(
 	day: string,
 	sessions: readonly LearningSessionRecord[],
 	evidenceDays: ReadonlyMap<string, ReadonlySet<string>>,
-	context: Pick<SessionDay, "limitMinutes"> & {
-		feelings: readonly { createdAt: string; value: number | null }[];
-		modes: readonly { createdAt: string; value: number | null }[];
-		statusChanges: SessionDay["statusChanges"];
-	},
+	limitMinutes: number,
 ): Promise<SessionDay> {
 	const ids = evidenceDays.get(day) ?? new Set<string>();
-	const own = sessions.filter((s) => ids.has(s.id));
-	const [attempts, events] = await Promise.all([
+	const own = sessions.filter((s) => ids.has(s.id) || dayOf(s.createdAt) === day || dayOf(s.updatedAt) === day);
+	const before = { latest: true, createdBefore: endOf(day) };
+	const family = <R extends { familyId: string | null }>(rows: readonly R[]) =>
+		rows.filter((r) => r.familyId === scope.familyId);
+	const [attempts, events, feelings, modes, statuses] = await Promise.all([
 		Promise.all(own.map((s) => store.assessment_attempts.listAll({ ...scope, sessionId: s.id }))),
 		Promise.all(own.map((s) => store.learning_events.listAll({ sessionId: s.id }))),
+		store.learning_events.list(
+			{ studentId: scope.studentId, name: "mission_feeling" },
+			{ ...before, limit: FEELING_HISTORY },
+		),
+		store.learning_events.list({ studentId: scope.studentId, name: "nova_mode_changed" }, { ...before, limit: 1 }),
+		store.mastery_events.list({ studentId: scope.studentId }, { ...before, limit: STATUS_HISTORY }),
 	]);
-	const feeling = context.feelings
+	const feeling = family(feelings)
 		.filter((f) => dayOf(f.createdAt) === day && f.value !== null && f.value !== MISSION_FEELING_VALUE.skipped)
 		.at(-1);
-	const mode = context.modes.filter((m) => dayOf(m.createdAt) <= day).at(-1);
+	const mode = family(modes).at(-1);
 	return {
 		day,
 		sessions: own.map((s) => ({
@@ -60,13 +66,11 @@ async function sessionDay(
 			appVersion: versionOf(s),
 		})),
 		attempts: evidenceAttempts(attempts.flat()).filter((a) => dayOf(a.createdAt) === day),
-		events: events
-			.flat()
-			.filter((e) => e.studentId === scope.studentId && e.familyId === scope.familyId && dayOf(e.createdAt) === day),
-		statusChanges: context.statusChanges.filter((c) => dayOf(c.createdAt) === day),
+		events: family(events.flat()).filter((e) => e.studentId === scope.studentId && dayOf(e.createdAt) === day),
+		statusChanges: family(statuses).filter((c) => dayOf(c.createdAt) === day),
 		feeling: feeling?.value ?? null,
 		quietMode: mode ? mode.value === NOVA_MODE_EVENT_VALUE.quiet : null,
-		limitMinutes: context.limitMinutes,
+		limitMinutes,
 	};
 }
 
@@ -96,7 +100,7 @@ export async function getSessionReport(
 	}
 	const truncated = sessions.truncated || evidence.truncated;
 	const known = [...evidenceDays.keys()].sort().reverse();
-	if (truncated && known.length > 1) evidenceDays.delete(known.pop() as string);
+	if (truncated) evidenceDays.delete(known.pop() as string);
 	const days = known.slice(0, REPORT_DAYS);
 	const page = {
 		student: { id: student.id, displayName: student.displayName, yearGroup: student.yearGroup },
@@ -107,21 +111,11 @@ export async function getSessionReport(
 	if (!day) return { ...page, report: null };
 	const previousDay = known.find((d) => d < day);
 
-	const [feelings, modes, statuses] = await Promise.all([
-		store.learning_events.listLatest({ studentId: student.id, name: "mission_feeling" }, FEELING_HISTORY),
-		store.learning_events.listLatest({ studentId: student.id, name: "nova_mode_changed" }, MODE_HISTORY),
-		store.mastery_events.listLatest({ studentId: student.id }, STATUS_HISTORY),
-	]);
-	const context = {
-		limitMinutes: programmeSettingsOf(student).missionMinutes,
-		feelings: feelings.rows.filter((r) => r.familyId === actor.familyId),
-		modes: modes.rows.filter((r) => r.familyId === actor.familyId),
-		statusChanges: statuses.rows.filter((r) => r.familyId === actor.familyId),
-	};
+	const limitMinutes = programmeSettingsOf(student).missionMinutes;
 	const list = [...course.values()];
 	const [today, previous] = await Promise.all([
-		sessionDay(store, scope, day, list, evidenceDays, context),
-		previousDay ? sessionDay(store, scope, previousDay, list, evidenceDays, context) : null,
+		sessionDay(store, scope, day, list, evidenceDays, limitMinutes),
+		previousDay ? sessionDay(store, scope, previousDay, list, evidenceDays, limitMinutes) : null,
 	]);
 	return { ...page, report: sessionReport(today, previous) };
 }

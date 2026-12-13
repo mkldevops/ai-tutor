@@ -19,6 +19,8 @@ export const SESSION_REPORT_THRESHOLDS = {
 } as const;
 
 const MINUTE_MS = 60_000;
+const EPSILON = 1e-9;
+const atLeast = (value: number, threshold: number) => value >= threshold - EPSILON;
 
 export type Score = { right: number; total: number };
 
@@ -296,13 +298,13 @@ function fatigueOf(day: SessionDay, attempts: readonly ReportAttempt[]): Fatigue
 		last.medianResponseMs !== null &&
 		first.medianResponseMs > 0 &&
 		last.medianResponseMs / first.medianResponseMs >= T.fatigueSlowdown;
-	return { ...base, first, last, accuracyDropped: drop >= T.fatigueAccuracyDrop, slowedDown };
+	return { ...base, first, last, accuracyDropped: atLeast(drop, T.fatigueAccuracyDrop), slowedDown };
 }
 
 function confidenceOf(day: SessionDay, attempts: readonly ReportAttempt[]): ConfidenceReport[] {
 	return day.sessions.flatMap((s) => {
 		const after = s.confidence?.after;
-		if (after === undefined) return [];
+		if (after === undefined || !onDay(s.createdAt, day.day) || !onDay(s.updatedAt, day.day)) return [];
 		const mode: EvidenceMode = s.kind === "review" ? "review" : "independent";
 		const own = attempts.filter((a) => a.sessionId === s.id && a.mode === mode);
 		if (own.length < T.confidenceMinAnswers) return [];
@@ -317,7 +319,7 @@ function confidenceOf(day: SessionDay, attempts: readonly ReportAttempt[]): Conf
 				before: s.confidence?.before ?? null,
 				after,
 				score,
-				gap: gap <= -T.confidenceGap ? "over" : gap >= T.confidenceGap ? "under" : null,
+				gap: atLeast(-gap, T.confidenceGap) ? "over" : atLeast(gap, T.confidenceGap) ? "under" : null,
 			},
 		];
 	});
@@ -360,11 +362,11 @@ function sinceLastOf(
 		versionChanged: versions.join() !== prevVersions.join(),
 		accuracy: { today: scoreOf(today), previous: scoreOf(prevAttempts) },
 		improved: changes
-			.filter((c) => c.delta >= T.changeRate)
+			.filter((c) => atLeast(c.delta, T.changeRate))
 			.sort((a, b) => b.delta - a.delta)
 			.map(strip),
 		worse: changes
-			.filter((c) => c.delta <= -T.changeRate)
+			.filter((c) => atLeast(-c.delta, T.changeRate))
 			.sort((a, b) => a.delta - b.delta)
 			.map(strip),
 	};

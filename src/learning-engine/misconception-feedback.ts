@@ -131,13 +131,29 @@ type ClassifiedAttempt = {
 	correct: boolean;
 };
 
+const WORD_PROBLEMS: readonly [RegExp, "×" | "÷"][] = [
+	[/^One box holds ([\d,.]+) kg of rice\. How many kg do ([\d,]+) boxes hold\?$/, "×"],
+	[/^([\d,.]+) litres of juice are shared equally into ([\d,]+) bottles\./, "÷"],
+];
+
+/** The stored prompt as an equation; generated ×/÷ word problems are rewritten so they classify the same way. */
+function attemptEquation(attempt: ClassifiedAttempt): { itemType: ItemType; text: string } {
+	if (attempt.itemType !== "word_problem") return { itemType: attempt.itemType, text: attempt.prompt };
+	for (const [pattern, op] of WORD_PROBLEMS) {
+		const m = attempt.prompt.match(pattern);
+		if (m) return { itemType: "numeric", text: `${m[1]} ${op} ${m[2]} = ?` };
+	}
+	return { itemType: attempt.itemType, text: attempt.prompt };
+}
+
 /** Names the pattern behind a wrong answer with the same rules as guided feedback, or null when none is recognised. */
 export function attemptMistake(attempt: ClassifiedAttempt): MistakePattern | null {
 	if (attempt.correct) return null;
 	const kept = keptRoundingTail(attempt);
 	if (kept) return kept.higherRight ? "rounding.kept_tail" : "rounding.kept_number";
-	const q = powersQuestion(attempt.objectiveCode, attempt.itemType, attempt.prompt, attempt.expected);
-	const mistake = q ? powersMistake(q, attempt.itemType, normaliseNumeric(attempt.response)) : null;
+	const { itemType, text } = attemptEquation(attempt);
+	const q = powersQuestion(attempt.objectiveCode, itemType, text, attempt.expected);
+	const mistake = q ? powersMistake(q, itemType, normaliseNumeric(attempt.response)) : null;
 	return mistake ? `powers10.${mistake}` : null;
 }
 
