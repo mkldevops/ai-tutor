@@ -65,6 +65,9 @@ Nitro task `retention:purge` (`src/server/tasks/retention-purge.ts`) runs daily 
   practice: a number only (0 skipped, 1 too easy, 2 just right, 3 too hard, 4 boring), no free text, at most one
   per learner per UTC day. It goes through a server function that checks the learner belongs to the family and
   shares the 300 per family per hour limit. The parent sees answered days in the progress view.
+- The session report (`/students/$studentId/report`, parent area only) is computed on request from the rows above
+  for one learner and one UTC day. It stores nothing, calls no model and sends no notification. It shows the
+  child's own wrong answers as examples, inside their family only.
 - `student_competencies` are never purged. Purging evidence does not recompute statuses.
 
 ## Export and deletion

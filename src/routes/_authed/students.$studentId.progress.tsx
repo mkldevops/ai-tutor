@@ -1,4 +1,4 @@
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { ErrorBox, useAction } from "#/components/form";
 import { SUBJECTS } from "#/components/lesson-visual";
 import { requireParentArea } from "#/components/parent-gate";
@@ -59,6 +59,12 @@ function ProgressTab() {
 	return (
 		<div className="space-y-6">
 			<ProgrammeReportView report={report} />
+			<p className="text-sm" data-testid="session-report-link">
+				<Link to="/students/$studentId/report" params={{ studentId: student.id }} className="link">
+					Session report
+				</Link>{" "}
+				<span className="text-ink-soft">· steps, mistake patterns, focus and confidence for each day of practice</span>
+			</p>
 			<ProgrammeControls report={report} />
 
 			<section aria-label="Progress summary" className="space-y-3">
