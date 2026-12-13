@@ -29,6 +29,7 @@ import { Route as AuthedStudentsStudentIdRouteImport } from './routes/_authed/st
 import { Route as AuthedStudentsStudentIdIndexRouteImport } from './routes/_authed/students.$studentId.index'
 import { Route as AuthedStudentsStudentIdOutcomesRouteImport } from './routes/_authed/students.$studentId.outcomes'
 import { Route as AuthedStudentsStudentIdProgressRouteImport } from './routes/_authed/students.$studentId.progress'
+import { Route as AuthedStudentsStudentIdReportRouteImport } from './routes/_authed/students.$studentId.report'
 import { Route as AuthedStudentsStudentIdSettingsRouteImport } from './routes/_authed/students.$studentId.settings'
 import { Route as AuthedStudentsStudentIdWorksheetsRouteImport } from './routes/_authed/students.$studentId.worksheets'
 import { Route as AuthedStudentsStudentIdSprintRunIdRouteImport } from './routes/_authed/students.$studentId.sprint.$runId'
@@ -135,6 +136,12 @@ const AuthedStudentsStudentIdProgressRoute =
     path: '/progress',
     getParentRoute: () => AuthedStudentsStudentIdRoute,
   } as any)
+const AuthedStudentsStudentIdReportRoute =
+  AuthedStudentsStudentIdReportRouteImport.update({
+    id: '/report',
+    path: '/report',
+    getParentRoute: () => AuthedStudentsStudentIdRoute,
+  } as any)
 const AuthedStudentsStudentIdSettingsRoute =
   AuthedStudentsStudentIdSettingsRouteImport.update({
     id: '/settings',
@@ -173,6 +180,7 @@ export interface FileRoutesByFullPath {
   '/students/$studentId': typeof AuthedStudentsStudentIdRouteWithChildren
   '/students/$studentId/outcomes': typeof AuthedStudentsStudentIdOutcomesRoute
   '/students/$studentId/progress': typeof AuthedStudentsStudentIdProgressRoute
+  '/students/$studentId/report': typeof AuthedStudentsStudentIdReportRoute
   '/students/$studentId/settings': typeof AuthedStudentsStudentIdSettingsRoute
   '/students/$studentId/worksheets': typeof AuthedStudentsStudentIdWorksheetsRoute
   '/students/$studentId/': typeof AuthedStudentsStudentIdIndexRoute
@@ -196,6 +204,7 @@ export interface FileRoutesByTo {
   '/print/$studentId': typeof AuthedPrintStudentIdRoute
   '/students/$studentId/outcomes': typeof AuthedStudentsStudentIdOutcomesRoute
   '/students/$studentId/progress': typeof AuthedStudentsStudentIdProgressRoute
+  '/students/$studentId/report': typeof AuthedStudentsStudentIdReportRoute
   '/students/$studentId/settings': typeof AuthedStudentsStudentIdSettingsRoute
   '/students/$studentId/worksheets': typeof AuthedStudentsStudentIdWorksheetsRoute
   '/students/$studentId': typeof AuthedStudentsStudentIdIndexRoute
@@ -222,6 +231,7 @@ export interface FileRoutesById {
   '/_authed/students/$studentId': typeof AuthedStudentsStudentIdRouteWithChildren
   '/_authed/students/$studentId/outcomes': typeof AuthedStudentsStudentIdOutcomesRoute
   '/_authed/students/$studentId/progress': typeof AuthedStudentsStudentIdProgressRoute
+  '/_authed/students/$studentId/report': typeof AuthedStudentsStudentIdReportRoute
   '/_authed/students/$studentId/settings': typeof AuthedStudentsStudentIdSettingsRoute
   '/_authed/students/$studentId/worksheets': typeof AuthedStudentsStudentIdWorksheetsRoute
   '/_authed/students/$studentId/': typeof AuthedStudentsStudentIdIndexRoute
@@ -248,6 +258,7 @@ export interface FileRouteTypes {
     | '/students/$studentId'
     | '/students/$studentId/outcomes'
     | '/students/$studentId/progress'
+    | '/students/$studentId/report'
     | '/students/$studentId/settings'
     | '/students/$studentId/worksheets'
     | '/students/$studentId/'
@@ -271,6 +282,7 @@ export interface FileRouteTypes {
     | '/print/$studentId'
     | '/students/$studentId/outcomes'
     | '/students/$studentId/progress'
+    | '/students/$studentId/report'
     | '/students/$studentId/settings'
     | '/students/$studentId/worksheets'
     | '/students/$studentId'
@@ -296,6 +308,7 @@ export interface FileRouteTypes {
     | '/_authed/students/$studentId'
     | '/_authed/students/$studentId/outcomes'
     | '/_authed/students/$studentId/progress'
+    | '/_authed/students/$studentId/report'
     | '/_authed/students/$studentId/settings'
     | '/_authed/students/$studentId/worksheets'
     | '/_authed/students/$studentId/'
@@ -457,6 +470,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedStudentsStudentIdProgressRouteImport
       parentRoute: typeof AuthedStudentsStudentIdRoute
     }
+    '/_authed/students/$studentId/report': {
+      id: '/_authed/students/$studentId/report'
+      path: '/report'
+      fullPath: '/students/$studentId/report'
+      preLoaderRoute: typeof AuthedStudentsStudentIdReportRouteImport
+      parentRoute: typeof AuthedStudentsStudentIdRoute
+    }
     '/_authed/students/$studentId/settings': {
       id: '/_authed/students/$studentId/settings'
       path: '/settings'
@@ -484,6 +504,7 @@ declare module '@tanstack/react-router' {
 interface AuthedStudentsStudentIdRouteChildren {
   AuthedStudentsStudentIdOutcomesRoute: typeof AuthedStudentsStudentIdOutcomesRoute
   AuthedStudentsStudentIdProgressRoute: typeof AuthedStudentsStudentIdProgressRoute
+  AuthedStudentsStudentIdReportRoute: typeof AuthedStudentsStudentIdReportRoute
   AuthedStudentsStudentIdSettingsRoute: typeof AuthedStudentsStudentIdSettingsRoute
   AuthedStudentsStudentIdWorksheetsRoute: typeof AuthedStudentsStudentIdWorksheetsRoute
   AuthedStudentsStudentIdIndexRoute: typeof AuthedStudentsStudentIdIndexRoute
@@ -494,6 +515,7 @@ const AuthedStudentsStudentIdRouteChildren: AuthedStudentsStudentIdRouteChildren
   {
     AuthedStudentsStudentIdOutcomesRoute: AuthedStudentsStudentIdOutcomesRoute,
     AuthedStudentsStudentIdProgressRoute: AuthedStudentsStudentIdProgressRoute,
+    AuthedStudentsStudentIdReportRoute: AuthedStudentsStudentIdReportRoute,
     AuthedStudentsStudentIdSettingsRoute: AuthedStudentsStudentIdSettingsRoute,
     AuthedStudentsStudentIdWorksheetsRoute:
       AuthedStudentsStudentIdWorksheetsRoute,

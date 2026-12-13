@@ -404,6 +404,20 @@ export const getProgrammeReportFn = createServerFn({ method: "GET" })
 		}),
 	);
 
+export const reportDaySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+export const getSessionReportFn = createServerFn({ method: "GET" })
+	.validator(z.object({ studentId: idSchema, day: reportDaySchema.optional() }))
+	.handler(({ data }) =>
+		guard(async () => {
+			const { requireParent } = await import("./session");
+			const { getServerContext } = await import("./context");
+			const { getSessionReport } = await import("./services/session-report");
+			const { actor } = await requireParent();
+			return getSessionReport({ store: getServerContext().store }, actor, data.studentId, data.day);
+		}),
+	);
+
 export const overrideCompetencyFn = createServerFn({ method: "POST" })
 	.validator(
 		z.object({

@@ -1,0 +1,186 @@
+import { describe, expect, it } from "vitest";
+import { attemptMistake } from "./misconception-feedback";
+import { median, SESSION_REPORT_THRESHOLDS, type SessionDay, sessionReport } from "./session-report";
+import {
+	DIGIT_VALUE,
+	december11,
+	december12,
+	december13,
+	KEPT_TAIL,
+	POWERS,
+	ROUND,
+	WRONG_WAY,
+} from "./session-report-fixtures";
+
+const empty = (day: string): SessionDay => ({
+	day,
+	sessions: [],
+	attempts: [],
+	events: [],
+	statusChanges: [],
+	feeling: null,
+	quietMode: null,
+	limitMinutes: 15,
+});
+
+describe("attemptMistake", () => {
+	const attempt = (objectiveCode: string, a: { prompt: string; expected: string; response: string }) => ({
+		objectiveCode,
+		itemType: "numeric" as const,
+		correct: false,
+		...a,
+	});
+
+	it("names the patterns the guided feedback recognises", () => {
+		expect(attemptMistake(attempt(ROUND, KEPT_TAIL))).toBe("rounding.kept_tail");
+		expect(attemptMistake(attempt(ROUND, { ...KEPT_TAIL, response: "541,516" }))).toBe("rounding.kept_number");
+		expect(attemptMistake(attempt(POWERS, WRONG_WAY))).toBe("powers10.wrong_direction");
+		expect(attemptMistake(attempt(POWERS, { ...WRONG_WAY, response: "4,330" }))).toBe("powers10.too_far");
+		expect(attemptMistake({ ...attempt(POWERS, { ...WRONG_WAY, response: "43.3" }), itemType: "digit_slide" })).toBe(
+			"powers10.not_moved",
+		);
+		expect(
+			attemptMistake(attempt("MA-Y4-FR-DIV10-100", { prompt: "7 ÷ 10 = ?", expected: "0.7", response: "7" })),
+		).toBe("powers10.decimal_point");
+	});
+
+	it("ignores right answers, unrelated objectives and answers with no recognisable pattern", () => {
+		expect(attemptMistake({ ...attempt(ROUND, KEPT_TAIL), correct: true })).toBeNull();
+		expect(attemptMistake(attempt(DIGIT_VALUE, KEPT_TAIL))).toBeNull();
+		expect(attemptMistake(attempt(POWERS, { ...WRONG_WAY, response: "500" }))).toBeNull();
+	});
+});
+
+describe("sessionReport on the 12 December pattern", () => {
+	const report = sessionReport(december12(), december11());
+
+	it("reports each step with phase scores, hints, median time and status change", () => {
+		expect(report.steps.map((s) => [s.code, s.kind])).toEqual([
+			[ROUND, "lesson"],
+			[POWERS, "lesson"],
+			[DIGIT_VALUE, "review"],
+		]);
+		const round = report.steps[0];
+		expect(round?.phases).toEqual({
+			diagnostic: { right: 3, total: 4 },
+			guided: { right: 9, total: 10 },
+			independent: { right: 42, total: 46 },
+			review: null,
+		});
+		expect(round?.hints).toBe(6);
+		expect(round?.medianResponseMs).toBe(8000);
+		expect(round?.status).toEqual({ from: "emerging", to: "developing" });
+		expect(report.steps[2]?.phases.review).toEqual({ right: 1, total: 4 });
+	});
+
+	it("flags kept-tail rounding as persisting and wrong-direction ×10 as new", () => {
+		expect(report.mistakes).toEqual([
+			{
+				pattern: "rounding.kept_tail",
+				today: 6,
+				previous: 2,
+				trend: "persisting",
+				example: { prompt: KEPT_TAIL.prompt, response: KEPT_TAIL.response },
+			},
+			{
+				pattern: "powers10.wrong_direction",
+				today: 3,
+				previous: 0,
+				trend: "new",
+				example: { prompt: WRONG_WAY.prompt, response: WRONG_WAY.response },
+			},
+		]);
+	});
+
+	it("flags accuracy falling and answers slowing in the last third of a session far past the limit", () => {
+		const { fatigue } = report;
+		expect(fatigue.answers).toBe(135);
+		expect(fatigue.first?.score).toEqual({ right: 40, total: 45 });
+		expect(fatigue.last?.score).toEqual({ right: 22, total: 45 });
+		expect(fatigue.first?.medianResponseMs).toBe(8000);
+		expect(fatigue.last?.medianResponseMs).toBe(21000);
+		expect(fatigue).toMatchObject({ accuracyDropped: true, slowedDown: true, overLimit: true, limitMinutes: 15 });
+		expect(Math.round(fatigue.activeMs / 60_000)).toBe(89);
+	});
+
+	it("flags a review rated 5 after 1 / 4 right", () => {
+		expect(report.confidence).toEqual([
+			expect.objectContaining({ code: DIGIT_VALUE, before: 1, after: 5, score: { right: 1, total: 4 }, gap: "over" }),
+		]);
+	});
+
+	it("carries the feeling, Nova use, exits and both app versions", () => {
+		expect(report.feeling).toBe(3);
+		expect(report.nova).toEqual({ chatOpened: 2, quietMode: false });
+		expect(report.lessonExits).toBe(1);
+		expect(report.versions).toEqual(["f6e5d4c3b2a1"]);
+		expect(report.sinceLast).toMatchObject({
+			day: "2026-12-11",
+			versions: ["a1b2c3d4e5f6"],
+			versionChanged: true,
+			accuracy: { previous: { right: 18, total: 20 } },
+		});
+		expect(report.sinceLast?.worse.map((s) => s.code)).toEqual([]);
+	});
+});
+
+describe("sessionReport since the last session", () => {
+	it("reproduces the known report: kept-tail rounding persisting, wrong-direction ×10 gone", () => {
+		const report = sessionReport(december13(), december12());
+		expect(report.mistakes.map((m) => [m.pattern, m.trend, m.today, m.previous])).toEqual([
+			["rounding.kept_tail", "persisting", 1, 6],
+			["powers10.wrong_direction", "gone", 0, 3],
+		]);
+		expect(report.fatigue).toMatchObject({ accuracyDropped: false, slowedDown: false, overLimit: true });
+		expect(report.sinceLast?.versionChanged).toBe(false);
+		expect(report.sinceLast?.improved.map((s) => s.code)).toEqual([POWERS]);
+		expect(report.confidence).toEqual([]);
+	});
+
+	it("does not call a pattern gone when its step was not practised", () => {
+		const today = december13();
+		const onlyRounding = {
+			...today,
+			sessions: today.sessions.filter((s) => s.objectiveCode === ROUND),
+		};
+		const report = sessionReport(onlyRounding, december12());
+		expect(report.mistakes.map((m) => m.pattern)).toEqual(["rounding.kept_tail"]);
+	});
+});
+
+describe("sessionReport empty and partial states", () => {
+	it("returns an empty report without inventing scores", () => {
+		const report = sessionReport(empty("2026-12-12"), null);
+		expect(report).toMatchObject({ answers: 0, steps: [], mistakes: [], confidence: [], sinceLast: null });
+		expect(report.fatigue).toMatchObject({ first: null, last: null, accuracyDropped: false, overLimit: false });
+	});
+
+	it("marks patterns as seen on a first session and ignores a previous day with no answers", () => {
+		const report = sessionReport(december12(), empty("2026-12-10"));
+		expect(report.sinceLast).toBeNull();
+		expect(report.mistakes.map((m) => m.trend)).toEqual(["seen", "seen"]);
+	});
+
+	it("leaves timing and confidence out when they were not recorded", () => {
+		const day = december13();
+		const untimed = { ...day, attempts: day.attempts.map((a) => ({ ...a, responseMs: null })) };
+		const report = sessionReport(untimed, null);
+		expect(report.steps.every((s) => s.medianResponseMs === null)).toBe(true);
+		expect(report.fatigue.first?.medianResponseMs).toBeNull();
+		expect(report.fatigue.slowedDown).toBe(false);
+		expect(report.confidence).toEqual([]);
+	});
+
+	it("keeps only the requested day's answers", () => {
+		const day = december12();
+		const report = sessionReport({ ...day, day: "2026-12-13" }, null);
+		expect(report.answers).toBe(0);
+	});
+
+	it("uses a single threshold table", () => {
+		expect(SESSION_REPORT_THRESHOLDS.fatigueMinAnswers).toBeGreaterThan(2);
+		expect(median([3, 1, 2])).toBe(2);
+		expect(median([1, 2, 3, 4])).toBe(2.5);
+		expect(median([])).toBeNull();
+	});
+});
