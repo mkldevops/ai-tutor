@@ -176,3 +176,15 @@ export function december13(): SessionDay {
 		},
 	);
 }
+
+/** An ordinary day: one lesson, two solo slips, slower solo answers, a middle rating. Nothing should be flagged. */
+export function ordinaryDay(): SessionDay {
+	return buildDay(
+		"2026-12-10",
+		"2026-12-10T16:00:00.000Z",
+		40 * SECOND,
+		"f6e5d4c3b2a1",
+		[{ id: "s10-round", code: ROUND, kind: "lesson", confidence: { before: 2, after: 3 } }],
+		(i) => ({ answer: ROUND_RIGHT, correct: i !== 10 && i !== 13, ms: i >= 9 ? 12 * SECOND : 6 * SECOND }),
+	);
+}

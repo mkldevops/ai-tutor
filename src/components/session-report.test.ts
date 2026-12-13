@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type SessionDay, sessionReport } from "#/learning-engine/session-report";
-import { december11, december12, december13 } from "#/learning-engine/session-report-fixtures";
+import { december11, december12, december13, ordinaryDay } from "#/learning-engine/session-report-fixtures";
 import {
 	confidenceLine,
 	durationText,
@@ -70,6 +70,15 @@ describe("session report lines", () => {
 		);
 		expect(versionLine(r.versions, r.sinceLast)).toBe("App version f6e5d4c3b2a1; on Fri 11 Dec it was a1b2c3d4e5f6.");
 		expect(stepDetailLine(r.steps[0] as never)).toBe("No hints · typical answer 8 s · Emerging → Developing.");
+	});
+
+	it("flags nothing on an ordinary lesson", () => {
+		const r = sessionReport(ordinaryDay(), null);
+		expect(r.fatigue.first?.score).toEqual({ right: 5, total: 5 });
+		expect(r.fatigue.last?.score).toEqual({ right: 3, total: 5 });
+		expect(fatigueLines(r.fatigue).filter((l) => l.flagged)).toEqual([]);
+		expect(r.confidence).toEqual([expect.objectContaining({ after: 3, score: { right: 4, total: 6 }, gap: null })]);
+		expect(r.mistakes).toEqual([]);
 	});
 
 	it("labels extra practice rounds and repeated sessions", () => {

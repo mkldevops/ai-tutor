@@ -7,12 +7,13 @@ import { activeTime, utcDay } from "./time-box";
 /** Every rule the report applies, in one place. Rates are 0–1. */
 export const SESSION_REPORT_THRESHOLDS = {
 	fatigueMinAnswers: 9,
+	fatigueFlagMinAnswers: 30,
 	fatigueAccuracyDrop: 0.25,
 	fatigueMinTimed: 3,
 	fatigueSlowdown: 1.5,
 	overLimitFactor: 1.5,
 	confidenceMinAnswers: 3,
-	confidenceGap: 0.5,
+	confidenceGap: 0.6,
 	goneMinAnswers: 3,
 	changeMinAnswers: 4,
 	changeRate: 0.2,
@@ -298,7 +299,14 @@ function fatigueOf(day: SessionDay, attempts: readonly ReportAttempt[]): Fatigue
 		last.medianResponseMs !== null &&
 		first.medianResponseMs > 0 &&
 		last.medianResponseMs / first.medianResponseMs >= T.fatigueSlowdown;
-	return { ...base, first, last, accuracyDropped: atLeast(drop, T.fatigueAccuracyDrop), slowedDown };
+	const enough = attempts.length >= T.fatigueFlagMinAnswers;
+	return {
+		...base,
+		first,
+		last,
+		accuracyDropped: enough && atLeast(drop, T.fatigueAccuracyDrop),
+		slowedDown: enough && slowedDown,
+	};
 }
 
 function confidenceOf(day: SessionDay, attempts: readonly ReportAttempt[]): ConfidenceReport[] {
