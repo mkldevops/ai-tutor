@@ -17,6 +17,7 @@ export const LEARNING_EVENTS = {
 	feedback_viewed: { origin: "client", value: "required", max: 60 * 60_000 },
 	mission_landed: { origin: "server", value: "none" },
 	sprint_started: { origin: "server", value: "none" },
+	mission_feeling: { origin: "server", value: "required", max: 4 },
 } as const satisfies Record<string, EventSpec>;
 
 export type LearningEventName = keyof typeof LEARNING_EVENTS;
@@ -34,6 +35,23 @@ export const CLIENT_LEARNING_EVENT_NAMES = LEARNING_EVENT_NAMES.filter(
 ) as [ClientLearningEventName, ...ClientLearningEventName[]];
 
 export const NOVA_MODE_EVENT_VALUE = { coach: 0, quiet: 1 } as const;
+
+export const MISSION_FEELING_VALUE = { skipped: 0, too_easy: 1, just_right: 2, too_hard: 3, boring: 4 } as const;
+
+export type MissionFeeling = Exclude<keyof typeof MISSION_FEELING_VALUE, "skipped">;
+
+export const MISSION_FEELINGS: readonly { feeling: MissionFeeling; value: number; label: string }[] = [
+	{ feeling: "too_easy", value: MISSION_FEELING_VALUE.too_easy, label: "Too easy" },
+	{ feeling: "just_right", value: MISSION_FEELING_VALUE.just_right, label: "Just right" },
+	{ feeling: "too_hard", value: MISSION_FEELING_VALUE.too_hard, label: "Too hard" },
+	{ feeling: "boring", value: MISSION_FEELING_VALUE.boring, label: "Boring" },
+];
+
+export const missionFeelingValueSchema = z.number().int().min(0).max(4);
+
+export function missionFeelingLabel(value: number | null | undefined): string | null {
+	return MISSION_FEELINGS.find((f) => f.value === value)?.label ?? null;
+}
 
 export const learningEventItemSchema = z.enum(["question", "feedback"]);
 export type LearningEventItem = z.infer<typeof learningEventItemSchema>;

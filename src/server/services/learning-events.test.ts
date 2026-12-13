@@ -7,8 +7,23 @@ import { resetRateLimits } from "../rate-limit";
 import { createMemoryStore } from "../store/memory-store";
 import type { DataStore } from "../store/types";
 import { type Actor, createFamilyForUser, createStudent, exportStudentData, setNovaMode } from "./family";
-import { answerSession, continueSession, hintSession, type SessionResponse, startSession } from "./learning";
-import { recordClientLearningEvent, recordLearningEvent, recordMissionLanded, sessionEvent } from "./learning-events";
+import {
+	answerSession,
+	continueSession,
+	getSession,
+	hintSession,
+	type SessionResponse,
+	startSession,
+} from "./learning";
+import {
+	missionFeelingToday,
+	recentMissionFeelings,
+	recordClientLearningEvent,
+	recordLearningEvent,
+	recordMissionFeeling,
+	recordMissionLanded,
+	sessionEvent,
+} from "./learning-events";
 import { placeAt } from "./programme-fixtures";
 
 const prefs = { readingSupport: false, theme: "calm" as const };
@@ -85,6 +100,7 @@ describe("learning events", () => {
 			["an unknown name", { name: "page_view" }],
 			["a server-only name", { name: "mission_landed" }],
 			["a server-only sprint name", { name: "sprint_started" }],
+			["a feeling sent through the client endpoint", { name: "mission_feeling", value: 2 }],
 			["a hint sent by the client", { name: "hint_opened" }],
 			["free text", { name: "chat_opened", note: "I am stuck" }],
 			["a value on an event without one", { name: "chat_opened", value: 3 }],
@@ -115,6 +131,7 @@ describe("learning events", () => {
 				"feedback_viewed",
 				"mission_landed",
 				"sprint_started",
+				"mission_feeling",
 			]);
 		});
 	});
@@ -176,6 +193,90 @@ describe("learning events", () => {
 		expect(await store.learning_events.listAll({ studentId: sam, name: "mission_landed" })).toHaveLength(2);
 	});
 
+	describe("mission feeling", () => {
+		const day1 = new Date("2026-12-12T17:00:00.000Z");
+		const day2 = new Date("2026-12-13T08:00:00.000Z");
+		const feelings = () => store.learning_events.listAll({ studentId: sam, name: "mission_feeling" });
+
+		beforeEach(() => {
+			vi.useFakeTimers({ now: day1, toFake: ["Date"] });
+		});
+		afterEach(() => vi.useRealTimers());
+
+		it("asks once a day and keeps the first answer", async () => {
+			expect(await missionFeelingToday(store, sam, day1)).toEqual({ ask: true, value: null });
+			expect(await recordMissionFeeling(store, alice, { studentId: sam, value: 3 }, day1)).toEqual({
+				ask: false,
+				value: 3,
+			});
+			expect(await recordMissionFeeling(store, alice, { studentId: sam, value: 1 }, day1)).toEqual({
+				ask: false,
+				value: 3,
+			});
+			expect(await missionFeelingToday(store, sam, day1)).toEqual({ ask: false, value: 3 });
+			expect(await feelings()).toEqual([
+				expect.objectContaining({ familyId: alice.familyId, sessionId: null, value: 3 }),
+			]);
+		});
+
+		it("remembers a skip for the day and asks again the next day", async () => {
+			await recordMissionFeeling(store, alice, { studentId: sam, value: 0 }, day1);
+			expect(await missionFeelingToday(store, sam, day1)).toEqual({ ask: false, value: 0 });
+			vi.setSystemTime(day2);
+			expect(await missionFeelingToday(store, sam, day2)).toEqual({ ask: true, value: null });
+			await recordMissionFeeling(store, alice, { studentId: sam, value: 2 }, day2);
+			expect((await feelings()).map((e) => e.value)).toEqual([0, 2]);
+		});
+
+		it("attaches the extra practice session when given", async () => {
+			const row = await recordMissionFeeling(
+				store,
+				alice,
+				{ studentId: sam, value: 4, sessionId: res.sessionId },
+				day1,
+			);
+			expect(row.value).toBe(4);
+			expect(await feelings()).toEqual([
+				expect.objectContaining({ sessionId: res.sessionId, objectiveCode: OBJECTIVE }),
+			]);
+		});
+
+		it("asks at the end of extra practice and stops once answered", async () => {
+			res = await startSession({ store }, alice, { studentId: sam, objectiveCode: OBJECTIVE, kind: "extra" });
+			expect(res.feeling).toEqual({ ask: false, value: null });
+			await toPhase("complete");
+			expect(res.feeling).toEqual({ ask: true, value: null });
+			await recordMissionFeeling(store, alice, { studentId: sam, value: 1, sessionId: res.sessionId }, new Date());
+			expect((await getSession({ store }, alice, res.sessionId)).feeling).toEqual({ ask: false, value: 1 });
+		});
+
+		it("refuses another family, a foreign session and an out-of-range value", async () => {
+			await expect(recordMissionFeeling(store, bob, { studentId: sam, value: 2 }, day1)).rejects.toThrow(/not found/i);
+			const other = (await createStudent(store, bob, { displayName: "Bo", yearGroup: 3, preferences: prefs })).id;
+			await expect(
+				recordMissionFeeling(store, bob, { studentId: other, value: 2, sessionId: res.sessionId }, day1),
+			).rejects.toThrow(/not found/i);
+			await expect(recordMissionFeeling(store, alice, { studentId: sam, value: 5 }, day1)).rejects.toThrow(
+				"Invalid feeling.",
+			);
+			expect(await feelings()).toHaveLength(0);
+		});
+
+		it("lists answered days for the parent, newest first, without skips", async () => {
+			await recordMissionFeeling(store, alice, { studentId: sam, value: 0 }, day1);
+			vi.setSystemTime(day2);
+			await recordMissionFeeling(store, alice, { studentId: sam, value: 3 }, day2);
+			expect(await recentMissionFeelings(store, sam)).toEqual([{ day: "2026-12-13", value: 3 }]);
+		});
+
+		it("does not ask when the table cannot be read", async () => {
+			vi.spyOn(console, "error").mockImplementation(() => undefined);
+			vi.spyOn(store.learning_events, "listLatest").mockRejectedValue(new Error("Table not found"));
+			expect(await missionFeelingToday(store, sam, day1)).toEqual({ ask: false, value: null });
+			expect(await recentMissionFeelings(store, sam)).toEqual([]);
+		});
+	});
+
 	it("never fails the caller when the table is missing", async () => {
 		const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
 		vi.spyOn(store.learning_events, "create").mockRejectedValue(new Error("Table not found"));
@@ -192,8 +293,12 @@ describe("learning events", () => {
 
 	it("is part of the learner export", async () => {
 		await recordClientLearningEvent(store, alice, { sessionId: res.sessionId, name: "chat_opened" });
+		await recordMissionFeeling(store, alice, { studentId: sam, value: 2 }, new Date());
 		const data = await exportStudentData(store, alice, sam);
-		expect(data.learning_events).toEqual([expect.objectContaining({ name: "chat_opened", sessionId: res.sessionId })]);
+		expect(data.learning_events).toEqual([
+			expect.objectContaining({ name: "chat_opened", sessionId: res.sessionId }),
+			expect.objectContaining({ name: "mission_feeling", sessionId: null, value: 2 }),
+		]);
 	});
 
 	describe("POST /api/learning-events", () => {

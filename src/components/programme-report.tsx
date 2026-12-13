@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { SUBJECTS } from "#/components/lesson-visual";
 import { PaceBadge, paceLine, projectionLine } from "#/components/pace";
 import { formatDate } from "#/components/status";
+import { missionFeelingLabel } from "#/domain/learning-events";
 import type { ProgrammeReport, ReportStep, ReworkReason } from "#/server/services/programme-report";
 
 type Rework = ProgrammeReport["toRework"][number];
@@ -126,6 +127,19 @@ export function ProgrammeReportView({ report: r }: { report: ProgrammeReport }) 
 					<p className="text-sm text-ink-soft" data-testid="report-extras">
 						{extras}
 					</p>
+				)}
+				{r.feelings.length > 0 && (
+					<div className="text-sm text-ink-soft" data-testid="report-feelings">
+						<p id="report-feelings-title">How {name} said the day felt:</p>
+						<ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1" aria-labelledby="report-feelings-title">
+							{r.feelings.map((f) => (
+								<li key={f.day} data-testid="report-feeling" data-value={f.value}>
+									<span className="text-ink-mute">{formatDate(f.day)}</span>{" "}
+									<strong className="font-semibold text-ink">{missionFeelingLabel(f.value)}</strong>
+								</li>
+							))}
+						</ul>
+					</div>
 				)}
 				{r.truncated && (
 					<p className="note-hint text-sm">Only the most recent activity is counted; older missions are left out.</p>

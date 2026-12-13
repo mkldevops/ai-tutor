@@ -3,13 +3,16 @@ import {
 	clientLearningEventSchema,
 	LEARNING_EVENT_VALUE_MAX,
 	type LearningEventName,
+	MISSION_FEELING_VALUE,
+	missionFeelingValueSchema,
 } from "#/domain/learning-events";
 import type { Item } from "#/domain/types";
+import { feelingDue } from "#/learning-engine/feeling";
 import { currentItem } from "#/learning-engine/lesson";
 import { utcDay } from "#/learning-engine/time-box";
 import type { DataStore, LearningEventRecord, LearningSessionRecord, NewRecord } from "../store/types";
 import { AppError, notFound } from "./errors";
-import type { Actor } from "./family";
+import { type Actor, requireStudent } from "./family";
 
 export type LearningEventInput = NewRecord<LearningEventRecord>;
 
@@ -96,4 +99,69 @@ export async function recordClientLearningEvent(
 	const item = onFeedback ? await answeredItem(store, session) : currentItem(session.state);
 	const value = event.name === "lesson_exit" ? session.state.index + 1 : event.value;
 	return store.learning_events.create(sessionEvent(session, event.name, { item, value }));
+}
+
+export type FeelingToday = { ask: boolean; value: number | null };
+
+export const MISSION_FEELING_DAYS = 14;
+
+const NOT_ASKED: FeelingToday = { ask: false, value: null };
+
+async function latestFeeling(store: DataStore, studentId: string): Promise<LearningEventRecord | undefined> {
+	const { rows } = await store.learning_events.listLatest({ studentId, name: "mission_feeling" }, 1);
+	return rows.at(-1);
+}
+
+function todayOf(last: LearningEventRecord | undefined, now: Date): FeelingToday {
+	if (!last || feelingDue(last.createdAt, now)) return { ask: true, value: null };
+	return { ask: false, value: last.value };
+}
+
+export async function missionFeelingToday(store: DataStore, studentId: string, now: Date): Promise<FeelingToday> {
+	try {
+		return todayOf(await latestFeeling(store, studentId), now);
+	} catch (e) {
+		console.error("[ai-tutor] mission feeling not read", e instanceof Error ? e.message : e);
+		return NOT_ASKED;
+	}
+}
+
+export async function recordMissionFeeling(
+	store: DataStore,
+	actor: Actor,
+	input: { studentId: string; value: number; sessionId?: string },
+	now: Date,
+): Promise<FeelingToday> {
+	const value = missionFeelingValueSchema.safeParse(input.value);
+	if (!value.success) throw new AppError("invalid", "Invalid feeling.");
+	const student = await requireStudent(store, actor, input.studentId);
+	const session = input.sessionId ? await store.learning_sessions.get(input.sessionId) : null;
+	if (input.sessionId && (!session || session.studentId !== student.id || session.familyId !== actor.familyId)) {
+		throw notFound("Session");
+	}
+	const today = todayOf(await latestFeeling(store, student.id), now);
+	if (!today.ask) return today;
+	const event = session
+		? sessionEvent(session, "mission_feeling", { value: value.data })
+		: learningEvent({ familyId: student.familyId, studentId: student.id }, "mission_feeling", { value: value.data });
+	const row = await store.learning_events.create(event);
+	return { ask: false, value: row.value };
+}
+
+export type DayFeeling = { day: string; value: number };
+
+export async function recentMissionFeelings(store: DataStore, studentId: string): Promise<DayFeeling[]> {
+	try {
+		const { rows } = await store.learning_events.listLatest(
+			{ studentId, name: "mission_feeling" },
+			MISSION_FEELING_DAYS,
+		);
+		return rows
+			.filter((r) => r.value !== null && r.value !== MISSION_FEELING_VALUE.skipped)
+			.map((r) => ({ day: utcDay(new Date(r.createdAt)), value: r.value as number }))
+			.reverse();
+	} catch (e) {
+		console.error("[ai-tutor] mission feelings not read", e instanceof Error ? e.message : e);
+		return [];
+	}
 }

@@ -9,6 +9,7 @@ import { type ProgrammePosition, programmePosition, type StepPosition } from "#/
 import type { DataStore, LearningSessionRecord, StudentRecord } from "../store/types";
 import { type Actor, requireStudent } from "./family";
 import { failedAssessmentsOn } from "./learning";
+import { type DayFeeling, recentMissionFeelings } from "./learning-events";
 import { getStudentOutcomes, OUTCOMES_MAX_ROWS } from "./longitudinal";
 import { recentMissions } from "./mission";
 import { programmeSettingsOf } from "./programme-settings";
@@ -67,6 +68,7 @@ export type ProgrammeReport = {
 	pace: Pace;
 	truncated: boolean;
 	units: ReportUnit[];
+	feelings: DayFeeling[];
 };
 
 const reportStep = (s: StepPosition): ReportStep => ({
@@ -151,13 +153,14 @@ export async function getProgrammeReport(deps: Deps, actor: Actor, studentId: st
 	const settings = programmeSettingsOf(student);
 	const skipOf = new Map(settings.skips.map((s) => [s.objectiveCode, s]));
 
-	const [outcomes, competencies, sessions, latestAttempt, pendingReviews, recent] = await Promise.all([
+	const [outcomes, competencies, sessions, latestAttempt, pendingReviews, recent, feelings] = await Promise.all([
 		getStudentOutcomes({ ...deps, now: () => now, policy }, actor, student.id),
 		store.student_competencies.listAll(scope),
 		store.learning_sessions.listLatest(scope, max),
 		store.assessment_attempts.list(scope, { limit: 1, latest: true }),
 		store.revision_schedules.listAll({ ...scope, status: "pending" }),
 		recentMissions(store, student),
+		recentMissionFeelings(store, student.id),
 	]);
 
 	const [{ position, failed }, extras] = await Promise.all([
@@ -245,6 +248,7 @@ export async function getProgrammeReport(deps: Deps, actor: Actor, studentId: st
 		extras,
 		pace: paceOf(student, position, sessions.rows, now),
 		truncated: outcomes.truncated || sessions.truncated,
+		feelings,
 		units: units.map((u, i) => {
 			const own = position.steps.filter((s) => s.unitIndex === i);
 			return {

@@ -53,6 +53,7 @@ function MissionsTab() {
 				<MissionLanding
 					mission={mission}
 					name={student.displayName}
+					studentId={student.id}
 					sprintPending={sprint.pending}
 					onSprint={() => void sprint.run()}
 				/>
