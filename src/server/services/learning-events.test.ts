@@ -228,6 +228,15 @@ describe("learning events", () => {
 			expect(await store.learning_events.listAll({})).toHaveLength(0);
 		});
 
+		it("accepts the JSON media type in any case", async () => {
+			const body = JSON.stringify({ sessionId: res.sessionId, name: "chat_opened" });
+			const out = await handleLearningEvent(post(body, { "content-type": "Application/JSON; charset=utf-8" }), {
+				requireActor: signedIn(alice),
+				store,
+			});
+			expect(out.status).toBe(204);
+		});
+
 		it("refuses a cross-site request", async () => {
 			const body = JSON.stringify({ sessionId: res.sessionId, name: "chat_opened" });
 			const out = await handleLearningEvent(

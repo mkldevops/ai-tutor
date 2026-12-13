@@ -29,7 +29,7 @@ export class BodyRejected extends Error {
 export async function readJsonBody(request: Request, maxBytes: number): Promise<unknown> {
 	const rejected = checkRequestSize(request, maxBytes);
 	if (rejected) throw new BodyRejected(rejected);
-	if (!request.headers.get("content-type")?.includes("application/json")) {
+	if (!request.headers.get("content-type")?.toLowerCase().includes("application/json")) {
 		throw new AppError("invalid", "Expected JSON.");
 	}
 	const raw = await request.text();
