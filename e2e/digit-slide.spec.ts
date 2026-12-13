@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addLearner, placeOnStep, signUp } from "./lesson-helpers";
+import { addLearner, expectTimedAttempts, placeOnStep, signUp } from "./lesson-helpers";
 
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.93" } });
 
@@ -57,6 +57,9 @@ test("solves 82.3 × 10 by sliding the digits", async ({ page }) => {
 
 	const feedback = page.getByTestId("feedback");
 	await expect(feedback).toHaveAttribute("data-correct", "true");
+	if (!process.env.E2E_BASE_URL && process.env.E2E_DATA_BACKEND !== "appwrite") {
+		await expectTimedAttempts(page, new URL(page.url()).pathname.split("/").pop() ?? "", 1);
+	}
 	await feedback.getByRole("button", { name: "Continue", exact: true }).click();
 	await expect(feedback).toHaveCount(0);
 });

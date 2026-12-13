@@ -16,7 +16,7 @@ import {
 } from "#/learning-engine/sprint";
 import type { AttemptRecord, DataStore, StudentRecord } from "../store/types";
 import { takeTestSeed } from "../test-seed";
-import { itemAttemptFields } from "./attempts";
+import { itemAttemptFields, responseTimeFields } from "./attempts";
 import { AppError } from "./errors";
 import { type Actor, audit, requireStudent } from "./family";
 import { missionTimeBox } from "./mission";
@@ -124,7 +124,7 @@ export async function getSprint(deps: Deps, actor: Actor, studentId: string, run
 export async function answerSprint(
 	deps: Deps,
 	actor: Actor,
-	input: { studentId: string; runId: string; position: number; response: string },
+	input: { studentId: string; runId: string; position: number; response: string; responseMs?: number },
 ): Promise<SprintView> {
 	const { store } = deps;
 	const now = deps.now?.() ?? new Date();
@@ -148,6 +148,7 @@ export async function answerSprint(
 		response: input.response,
 		correct,
 		hintsUsed: 0,
+		...responseTimeFields(input.responseMs),
 	});
 	const all = [...attempts, attempt];
 	await saveBest(store, student.id, sprintScore(all).right);

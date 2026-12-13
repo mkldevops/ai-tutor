@@ -109,6 +109,10 @@ changes `scripts/appwrite-setup.ts` (every merge to main auto-deploys).
   Rows written before the column, and worksheet-check rows, have no key: read them as `unknown`
   (`templateKeyOrUnknown`).
 - 6.2 `responseMs` measured client-side, sent with the answer, clamped (0–10 min), stored on attempts.
+  Measured from the moment the question is visible to the answer (lesson, including the digit slide, and sprint),
+  counting visible time only: the timer pauses while the tab is hidden and restarts on each new item, never during
+  feedback. The server rounds and clamps it with `clampResponseMs`; a missing or malformed value is dropped, never
+  rejected, so older clients still answer. Rows without `responseMs` are untimed, not zero.
 - 6.3 `learning_events` table and a `recordLearningEvent` server function: `lesson_exit`, `hint_opened`,
   `audio_replayed`, `chat_opened`; family check, rate limit, retention, export and deletion, `PRIVACY.md`.
 - Acceptance: e2e lesson writes the key, a time and the events; deletion test removes them.

@@ -12,6 +12,18 @@ export function itemAttemptFields(item: Item): ItemAttemptFields {
 	};
 }
 
+export const MAX_RESPONSE_MS = 600_000;
+
+export function clampResponseMs(value: number | undefined): number | undefined {
+	if (value === undefined || !Number.isFinite(value)) return undefined;
+	return Math.min(MAX_RESPONSE_MS, Math.max(0, Math.round(value)));
+}
+
+export function responseTimeFields(value: number | undefined): Pick<AttemptRecord, "responseMs"> {
+	const responseMs = clampResponseMs(value);
+	return responseMs === undefined ? {} : { responseMs };
+}
+
 export const UNKNOWN_TEMPLATE_KEY = "unknown";
 
 export const templateKeyOrUnknown = (attempt: Pick<AttemptRecord, "templateKey">): string =>

@@ -10,6 +10,7 @@ import {
 	novaModeSchema,
 	PROGRAMME_SKIP_REASON_MAX,
 	programmeSettingsSchema,
+	responseMsSchema,
 	sessionKindSchema,
 	studentPreferencesSchema,
 	yearGroupSchema,
@@ -498,7 +499,12 @@ export const getSessionFn = createServerFn({ method: "GET" })
 export const sessionActionFn = createServerFn({ method: "POST" })
 	.validator(
 		z.discriminatedUnion("action", [
-			z.object({ action: z.literal("answer"), sessionId: idSchema, response: answerInputSchema }),
+			z.object({
+				action: z.literal("answer"),
+				sessionId: idSchema,
+				response: answerInputSchema,
+				responseMs: responseMsSchema,
+			}),
 			z.object({ action: z.literal("hint"), sessionId: idSchema }),
 			z.object({ action: z.literal("continue"), sessionId: idSchema }),
 			z.object({
@@ -517,7 +523,8 @@ export const sessionActionFn = createServerFn({ method: "POST" })
 			const { actor } = await requireActor();
 			const { store, now } = getServerContext();
 			const deps = { store, now };
-			if (data.action === "answer") return learning.answerSession(deps, actor, data.sessionId, data.response);
+			if (data.action === "answer")
+				return learning.answerSession(deps, actor, data.sessionId, data.response, data.responseMs);
 			if (data.action === "hint") return learning.hintSession(deps, actor, data.sessionId);
 			if (data.action === "confidence") return learning.rateConfidence(deps, actor, data);
 			return learning.continueSession(deps, actor, data.sessionId);
@@ -535,6 +542,7 @@ export const sprintFn = createServerFn({ method: "POST" })
 				runId: idSchema,
 				position: z.number().int().min(0).max(1000),
 				response: answerInputSchema,
+				responseMs: responseMsSchema,
 			}),
 		]),
 	)

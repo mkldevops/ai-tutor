@@ -36,7 +36,7 @@ import { evidenceAttempts } from "#/learning-engine/sprint";
 import { spentBeforeLastEvent, timeBox } from "#/learning-engine/time-box";
 import type { CompetencyRecord, DataStore, LearningSessionRecord } from "../store/types";
 import { takeTestSeed } from "../test-seed";
-import { itemAttemptFields } from "./attempts";
+import { itemAttemptFields, responseTimeFields } from "./attempts";
 import { AppError, notFound } from "./errors";
 import { latestEvidence } from "./evidence";
 import { type Actor, audit, requireStudent } from "./family";
@@ -282,7 +282,13 @@ export async function hintSession(deps: Deps, actor: Actor, sessionId: string) {
 	return respond(deps.store, await saveState(deps.store, session, state, now), now, { hint });
 }
 
-export async function answerSession(deps: Deps, actor: Actor, sessionId: string, response: string) {
+export async function answerSession(
+	deps: Deps,
+	actor: Actor,
+	sessionId: string,
+	response: string,
+	responseMs?: number,
+) {
 	const { store } = deps;
 	const now = deps.now?.() ?? new Date();
 	const session = await requireOpenSession(store, actor, sessionId, now);
@@ -300,6 +306,7 @@ export async function answerSession(deps: Deps, actor: Actor, sessionId: string,
 		response,
 		correct: entry.correct,
 		hintsUsed: entry.hintsUsed,
+		...responseTimeFields(responseMs),
 	});
 	const saved = await saveState(store, session, state, now);
 	if (state.phase === "complete" && session.kind !== "extra") {

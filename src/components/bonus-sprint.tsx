@@ -6,6 +6,7 @@ import { secondsLeft, sprintAnnouncement, sprintVerdict } from "./bonus-sprint-t
 import { moveChoiceFocus } from "./choice-focus";
 import { answerFormat } from "./lesson-support";
 import { PromptText } from "./missing-number-view";
+import { useResponseTimer } from "./response-timer";
 
 export function SprintButton({ pending, onStart }: { pending: boolean; onStart: () => void }) {
 	return (
@@ -39,7 +40,7 @@ export function SprintScreen({
 	studentId: string;
 	sprint: SprintView;
 	pending: boolean;
-	onAnswer: (response: string) => void;
+	onAnswer: (response: string, responseMs?: number) => void;
 	onTimeUp: () => void;
 }) {
 	const finished = sprint.status === "finished";
@@ -138,9 +139,11 @@ function SprintQuestion({
 	item: NonNullable<SprintView["item"]>;
 	pending: boolean;
 	last: SprintView["last"];
-	onAnswer: (response: string) => void;
+	onAnswer: (response: string, responseMs?: number) => void;
 }) {
 	const [answer, setAnswer] = useState("");
+	const readResponseMs = useResponseTimer(item.id);
+	const answerWith = (response: string) => onAnswer(response, readResponseMs());
 	const inputRef = useRef<HTMLInputElement>(null);
 	const choicesRef = useRef<HTMLFieldSetElement>(null);
 
@@ -172,7 +175,7 @@ function SprintQuestion({
 							className="answer"
 							data-testid="choice"
 							disabled={pending}
-							onClick={() => onAnswer(c)}
+							onClick={() => answerWith(c)}
 						>
 							{c}
 						</button>
@@ -183,7 +186,7 @@ function SprintQuestion({
 					className="flex gap-2"
 					onSubmit={(e) => {
 						e.preventDefault();
-						if (answer.trim()) onAnswer(answer);
+						if (answer.trim()) answerWith(answer);
 					}}
 				>
 					<input
