@@ -29,7 +29,7 @@ import { LESSON_EXPIRY_DAYS } from "../config";
 import type { AttemptRecord, DataStore, LearningSessionRecord, StudentRecord } from "../store/types";
 import { latestEvidence } from "./evidence";
 import { type Actor, requireStudent } from "./family";
-import { recordMissionLanded } from "./learning-events";
+import { type FeelingToday, missionFeelingToday, recordMissionLanded } from "./learning-events";
 import { programmeSettingsOf } from "./programme-settings";
 
 type Deps = { store: DataStore; now?: () => Date };
@@ -84,6 +84,7 @@ export type MissionResponse = Mission & {
 	novaMode: NovaMode;
 	bestStreakToday: number;
 	sprint: { ready: boolean; best: number };
+	feeling: FeelingToday;
 };
 
 export function isExpiredSession(session: Pick<LearningSessionRecord, "createdAt" | "completedAt">, now: Date) {
@@ -252,6 +253,7 @@ export async function getMission(deps: Deps, actor: Actor, studentId: string): P
 	const ctx = await missionContext(deps.store, student, now);
 	const { mission, position, statuses, box, activity } = ctx;
 	if (box.spent) await recordMissionLanded(deps.store, student, now);
+	const feeling = box.spent ? await missionFeelingToday(deps.store, student.id, now) : { ask: false, value: null };
 	const course = courseOf(student.yearGroup, position, statuses);
 	const extras = {
 		course,
@@ -277,6 +279,7 @@ export async function getMission(deps: Deps, actor: Actor, studentId: string): P
 			ready: sprintSteps(position.steps, statuses, hasGenerator).length > 0,
 			best: student.preferences?.sprintBest ?? 0,
 		},
+		feeling,
 	};
 	if (!isActiveMission(mission)) return { ...mission, objective: null, ...extras };
 	const o = getObjective(mission.objectiveCode);

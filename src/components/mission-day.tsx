@@ -2,6 +2,7 @@ import type { CompetencyStatus } from "#/domain/types";
 import { WALL_TIME_FACTOR } from "#/learning-engine/time-box";
 import type { FocusDay, MissionMoveView, MissionResponse, NextRecall, TodayStep } from "#/server/services/mission";
 import { SprintButton } from "./bonus-sprint";
+import { FeelingCheck } from "./feeling-check";
 import { type StepChip, stepChip } from "./learning-map";
 import { Nova } from "./nova";
 import { formatDate, formatWeekday } from "./status";
@@ -228,11 +229,13 @@ export function LandingTiles({
 export function MissionLanding({
 	mission,
 	name,
+	studentId,
 	sprintPending = false,
 	onSprint,
 }: {
 	mission: MissionResponse;
 	name: string;
+	studentId: string;
 	sprintPending?: boolean;
 	onSprint?: () => void;
 }) {
@@ -275,6 +278,7 @@ export function MissionLanding({
 				<Nova state="proud" size={160} className="mx-auto" />
 			</div>
 			<LandingTiles mission={mission} />
+			<FeelingCheck studentId={studentId} feeling={mission.feeling} />
 			{mission.bestStreakToday > 0 && (
 				<p className="text-sm text-soft">Mistakes in practice do not count against you.</p>
 			)}

@@ -42,7 +42,7 @@ import { AppError, notFound } from "./errors";
 import { latestEvidence } from "./evidence";
 import { type Actor, audit, requireStudent } from "./family";
 import { objectiveHistory } from "./history";
-import { recordLearningEvent, sessionEvent } from "./learning-events";
+import { type FeelingToday, missionFeelingToday, recordLearningEvent, sessionEvent } from "./learning-events";
 import { isExpiredSession, isReachedStep, missionActivity, missionFor, missionTimeBox } from "./mission";
 import { learningOutcomes } from "./outcomes";
 import { programmeSettingsOf } from "./programme-settings";
@@ -62,6 +62,7 @@ export type SessionResponse = {
 	novaMode: NovaMode;
 	streak: FocusStreak;
 	timeUp: boolean;
+	feeling: FeelingToday;
 };
 
 type Deps = { store: DataStore; now?: () => Date; policy?: MasteryPolicy };
@@ -133,6 +134,10 @@ async function respond(
 		novaMode: novaModeOf(student?.preferences),
 		streak: focusStreak(session.state.log, session.state.hintsShown),
 		timeUp,
+		feeling:
+			session.kind === "extra" && session.phase === "complete"
+				? await missionFeelingToday(store, session.studentId, now)
+				: { ask: false, value: null },
 	};
 }
 

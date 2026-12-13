@@ -61,6 +61,10 @@ Nitro task `retention:purge` (`src/server/tasks/retention-purge.ts`) runs daily 
   `feedback_viewed` to `POST /api/learning-events` (signed-in parent, same-origin, ≤ 512 bytes, strict enum
   schema, 300 per family per hour). The server takes the family, learner, objective, phase and template key from
   the session, never from the client.
+- `mission_feeling` is the one-tap "How was today?" answer on the mission landing and at the end of extra
+  practice: a number only (0 skipped, 1 too easy, 2 just right, 3 too hard, 4 boring), no free text, at most one
+  per learner per UTC day. It goes through a server function that checks the learner belongs to the family and
+  shares the 300 per family per hour limit. The parent sees answered days in the progress view.
 - `student_competencies` are never purged. Purging evidence does not recompute statuses.
 
 ## Export and deletion

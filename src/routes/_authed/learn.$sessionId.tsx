@@ -6,6 +6,7 @@ import { ConceptMotion } from "#/components/concept-motion";
 import { ConfidenceScale } from "#/components/confidence-scale";
 import { DigitSlide } from "#/components/digit-slide";
 import { ExplanationStepper } from "#/components/explanation-stepper";
+import { FeelingCheck } from "#/components/feeling-check";
 import { FlightPlan } from "#/components/flight-plan";
 import { ErrorBox, useAction } from "#/components/form";
 import { sendLearningEvent } from "#/components/learning-events";
@@ -502,6 +503,7 @@ function LessonPage() {
 						<p className="card text-sm text-soft">
 							Extra practice keeps skills fresh. It does not change the course: the next mission is still waiting.
 						</p>
+						<FeelingCheck studentId={session.studentId} sessionId={session.sessionId} feeling={session.feeling} />
 						<Link to="/students/$studentId" params={{ studentId: session.studentId }} className="btn">
 							Back to missions
 						</Link>

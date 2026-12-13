@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { missionFeelingValueSchema } from "#/domain/learning-events";
 import { PIN_PATTERN } from "#/domain/parent-lock";
 import {
 	answerInputSchema,
@@ -360,6 +361,22 @@ export const getMissionFn = createServerFn({ method: "GET" })
 			const { actor } = await requireActor();
 			const { store, now } = getServerContext();
 			return getMission({ store, now }, actor, data.studentId);
+		}),
+	);
+
+export const missionFeelingFn = createServerFn({ method: "POST" })
+	.validator(z.object({ studentId: idSchema, value: missionFeelingValueSchema, sessionId: idSchema.optional() }))
+	.handler(({ data }) =>
+		guard(async () => {
+			const { requireActor } = await import("./session");
+			const { getServerContext } = await import("./context");
+			const { rateLimit } = await import("./rate-limit");
+			const { LEARNING_EVENTS_PER_HOUR } = await import("./learning-events-http");
+			const { recordMissionFeeling } = await import("./services/learning-events");
+			const { actor } = await requireActor();
+			await rateLimit(`learning-events:${actor.familyId}`, LEARNING_EVENTS_PER_HOUR, 60 * 60_000);
+			const { store, now } = getServerContext();
+			return recordMissionFeeling(store, actor, data, now());
 		}),
 	);
 
