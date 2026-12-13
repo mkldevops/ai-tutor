@@ -29,6 +29,7 @@ import { LESSON_EXPIRY_DAYS } from "../config";
 import type { AttemptRecord, DataStore, LearningSessionRecord, StudentRecord } from "../store/types";
 import { latestEvidence } from "./evidence";
 import { type Actor, requireStudent } from "./family";
+import { recordMissionLanded } from "./learning-events";
 import { programmeSettingsOf } from "./programme-settings";
 
 type Deps = { store: DataStore; now?: () => Date };
@@ -250,6 +251,7 @@ export async function getMission(deps: Deps, actor: Actor, studentId: string): P
 	const now = deps.now?.() ?? new Date();
 	const ctx = await missionContext(deps.store, student, now);
 	const { mission, position, statuses, box, activity } = ctx;
+	if (box.spent) await recordMissionLanded(deps.store, student, now);
 	const course = courseOf(student.yearGroup, position, statuses);
 	const extras = {
 		course,

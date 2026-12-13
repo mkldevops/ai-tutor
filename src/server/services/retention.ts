@@ -11,6 +11,7 @@ export type RetentionPolicy = {
 	auditLogDays: number;
 	evidenceDays: number;
 	sessionMessageDays: number;
+	learningEventDays: number;
 };
 
 export const DEFAULT_RETENTION: RetentionPolicy = {
@@ -19,6 +20,7 @@ export const DEFAULT_RETENTION: RetentionPolicy = {
 	auditLogDays: 400,
 	evidenceDays: 0,
 	sessionMessageDays: 30,
+	learningEventDays: 400,
 };
 
 export function retentionPolicy(config: AppConfig): RetentionPolicy {
@@ -28,6 +30,7 @@ export function retentionPolicy(config: AppConfig): RetentionPolicy {
 		auditLogDays: config.RETENTION_AUDIT_LOG_DAYS,
 		evidenceDays: config.RETENTION_EVIDENCE_DAYS,
 		sessionMessageDays: config.RETENTION_SESSION_MESSAGES_DAYS,
+		learningEventDays: config.RETENTION_LEARNING_EVENTS_DAYS,
 	};
 }
 
@@ -35,6 +38,7 @@ export type PurgeStep =
 	| "open_sessions"
 	| "worksheet_checks"
 	| "session_messages"
+	| "learning_events"
 	| "audit_logs"
 	| "rate_limits"
 	| "evidence_sessions"
@@ -172,6 +176,13 @@ export async function purgeExpiredData(
 			table: store.session_messages,
 			filter: {},
 			createdBefore: cutoff(now, policy.sessionMessageDays),
+			max,
+		});
+
+		await run("learning_events", {
+			table: store.learning_events,
+			filter: {},
+			createdBefore: cutoff(now, policy.learningEventDays),
 			max,
 		});
 

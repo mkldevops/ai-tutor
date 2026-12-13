@@ -1,6 +1,8 @@
+import { NOVA_MODE_EVENT_VALUE } from "#/domain/learning-events";
 import type { NovaMode, StudentPreferences, YearGroup } from "#/domain/types";
 import type { DataStore, StudentRecord, TableName } from "../store/types";
 import { AppError, notFound } from "./errors";
+import { learningEvent, recordLearningEvent } from "./learning-events";
 import { programmeSettingsOf } from "./programme-settings";
 
 export type Actor = { userId: string; familyId: string; role: "owner" | "parent" };
@@ -83,6 +85,10 @@ export async function setNovaMode(store: DataStore, actor: Actor, studentId: str
 	const preferences = { ...student.preferences, novaMode: mode };
 	await store.students.update(studentId, { preferences });
 	await audit(store, actor, "student.nova_mode", `students/${studentId}`, { mode });
+	await recordLearningEvent(
+		store,
+		learningEvent({ familyId: actor.familyId, studentId }, "nova_mode_changed", { value: NOVA_MODE_EVENT_VALUE[mode] }),
+	);
 	return preferences;
 }
 
@@ -94,6 +100,7 @@ export const STUDENT_OWNED: TableName[] = [
 	"revision_schedules",
 	"worksheet_checks",
 	"session_messages",
+	"learning_events",
 ];
 
 export async function exportStudentData(store: DataStore, actor: Actor, studentId: string) {

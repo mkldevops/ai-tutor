@@ -17,8 +17,10 @@ import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
 import { Route as AuthedKnowledgeRouteImport } from './routes/_authed/knowledge'
 import { Route as AuthedSettingsRouteImport } from './routes/_authed/settings'
 import { Route as AuthedUnlockRouteImport } from './routes/_authed/unlock'
+import { Route as ApiLearningEventsRouteImport } from './routes/api/learning-events'
 import { Route as ApiTestAttemptsRouteImport } from './routes/api/test-attempts'
 import { Route as ApiTestClockRouteImport } from './routes/api/test-clock'
+import { Route as ApiTestLearningEventsRouteImport } from './routes/api/test-learning-events'
 import { Route as ApiTestSeedRouteImport } from './routes/api/test-seed'
 import { Route as ApiTutorChatRouteImport } from './routes/api/tutor-chat'
 import { Route as AuthedLearnSessionIdRouteImport } from './routes/_authed/learn.$sessionId'
@@ -70,6 +72,11 @@ const AuthedUnlockRoute = AuthedUnlockRouteImport.update({
   path: '/unlock',
   getParentRoute: () => AuthedRoute,
 } as any)
+const ApiLearningEventsRoute = ApiLearningEventsRouteImport.update({
+  id: '/api/learning-events',
+  path: '/api/learning-events',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTestAttemptsRoute = ApiTestAttemptsRouteImport.update({
   id: '/api/test-attempts',
   path: '/api/test-attempts',
@@ -78,6 +85,11 @@ const ApiTestAttemptsRoute = ApiTestAttemptsRouteImport.update({
 const ApiTestClockRoute = ApiTestClockRouteImport.update({
   id: '/api/test-clock',
   path: '/api/test-clock',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTestLearningEventsRoute = ApiTestLearningEventsRouteImport.update({
+  id: '/api/test-learning-events',
+  path: '/api/test-learning-events',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiTestSeedRoute = ApiTestSeedRouteImport.update({
@@ -150,8 +162,10 @@ export interface FileRoutesByFullPath {
   '/knowledge': typeof AuthedKnowledgeRoute
   '/settings': typeof AuthedSettingsRoute
   '/unlock': typeof AuthedUnlockRoute
+  '/api/learning-events': typeof ApiLearningEventsRoute
   '/api/test-attempts': typeof ApiTestAttemptsRoute
   '/api/test-clock': typeof ApiTestClockRoute
+  '/api/test-learning-events': typeof ApiTestLearningEventsRoute
   '/api/test-seed': typeof ApiTestSeedRoute
   '/api/tutor-chat': typeof ApiTutorChatRoute
   '/learn/$sessionId': typeof AuthedLearnSessionIdRoute
@@ -172,8 +186,10 @@ export interface FileRoutesByTo {
   '/knowledge': typeof AuthedKnowledgeRoute
   '/settings': typeof AuthedSettingsRoute
   '/unlock': typeof AuthedUnlockRoute
+  '/api/learning-events': typeof ApiLearningEventsRoute
   '/api/test-attempts': typeof ApiTestAttemptsRoute
   '/api/test-clock': typeof ApiTestClockRoute
+  '/api/test-learning-events': typeof ApiTestLearningEventsRoute
   '/api/test-seed': typeof ApiTestSeedRoute
   '/api/tutor-chat': typeof ApiTutorChatRoute
   '/learn/$sessionId': typeof AuthedLearnSessionIdRoute
@@ -195,8 +211,10 @@ export interface FileRoutesById {
   '/_authed/knowledge': typeof AuthedKnowledgeRoute
   '/_authed/settings': typeof AuthedSettingsRoute
   '/_authed/unlock': typeof AuthedUnlockRoute
+  '/api/learning-events': typeof ApiLearningEventsRoute
   '/api/test-attempts': typeof ApiTestAttemptsRoute
   '/api/test-clock': typeof ApiTestClockRoute
+  '/api/test-learning-events': typeof ApiTestLearningEventsRoute
   '/api/test-seed': typeof ApiTestSeedRoute
   '/api/tutor-chat': typeof ApiTutorChatRoute
   '/_authed/learn/$sessionId': typeof AuthedLearnSessionIdRoute
@@ -219,8 +237,10 @@ export interface FileRouteTypes {
     | '/knowledge'
     | '/settings'
     | '/unlock'
+    | '/api/learning-events'
     | '/api/test-attempts'
     | '/api/test-clock'
+    | '/api/test-learning-events'
     | '/api/test-seed'
     | '/api/tutor-chat'
     | '/learn/$sessionId'
@@ -241,8 +261,10 @@ export interface FileRouteTypes {
     | '/knowledge'
     | '/settings'
     | '/unlock'
+    | '/api/learning-events'
     | '/api/test-attempts'
     | '/api/test-clock'
+    | '/api/test-learning-events'
     | '/api/test-seed'
     | '/api/tutor-chat'
     | '/learn/$sessionId'
@@ -263,8 +285,10 @@ export interface FileRouteTypes {
     | '/_authed/knowledge'
     | '/_authed/settings'
     | '/_authed/unlock'
+    | '/api/learning-events'
     | '/api/test-attempts'
     | '/api/test-clock'
+    | '/api/test-learning-events'
     | '/api/test-seed'
     | '/api/tutor-chat'
     | '/_authed/learn/$sessionId'
@@ -283,8 +307,10 @@ export interface RootRouteChildren {
   AuthedRoute: typeof AuthedRouteWithChildren
   LoginRoute: typeof LoginRoute
   SignupRoute: typeof SignupRoute
+  ApiLearningEventsRoute: typeof ApiLearningEventsRoute
   ApiTestAttemptsRoute: typeof ApiTestAttemptsRoute
   ApiTestClockRoute: typeof ApiTestClockRoute
+  ApiTestLearningEventsRoute: typeof ApiTestLearningEventsRoute
   ApiTestSeedRoute: typeof ApiTestSeedRoute
   ApiTutorChatRoute: typeof ApiTutorChatRoute
 }
@@ -347,6 +373,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedUnlockRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/api/learning-events': {
+      id: '/api/learning-events'
+      path: '/api/learning-events'
+      fullPath: '/api/learning-events'
+      preLoaderRoute: typeof ApiLearningEventsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/test-attempts': {
       id: '/api/test-attempts'
       path: '/api/test-attempts'
@@ -359,6 +392,13 @@ declare module '@tanstack/react-router' {
       path: '/api/test-clock'
       fullPath: '/api/test-clock'
       preLoaderRoute: typeof ApiTestClockRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/test-learning-events': {
+      id: '/api/test-learning-events'
+      path: '/api/test-learning-events'
+      fullPath: '/api/test-learning-events'
+      preLoaderRoute: typeof ApiTestLearningEventsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/test-seed': {
@@ -495,8 +535,10 @@ const rootRouteChildren: RootRouteChildren = {
   AuthedRoute: AuthedRouteWithChildren,
   LoginRoute: LoginRoute,
   SignupRoute: SignupRoute,
+  ApiLearningEventsRoute: ApiLearningEventsRoute,
   ApiTestAttemptsRoute: ApiTestAttemptsRoute,
   ApiTestClockRoute: ApiTestClockRoute,
+  ApiTestLearningEventsRoute: ApiTestLearningEventsRoute,
   ApiTestSeedRoute: ApiTestSeedRoute,
   ApiTutorChatRoute: ApiTutorChatRoute,
 }

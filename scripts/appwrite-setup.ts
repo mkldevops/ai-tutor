@@ -1,5 +1,6 @@
 import { Client, Storage, TablesDB, TablesDBIndexType } from "node-appwrite";
 import { ENGLAND_NC, OBJECTIVES, PREREQUISITES } from "../src/curriculum/england-nc.ts";
+import { LEARNING_EVENT_NAMES, LEARNING_EVENT_VALUE_MAX } from "../src/domain/learning-events.ts";
 
 const ITEM_TYPES = ["numeric", "multiple_choice", "missing_number", "word_problem", "written", "digit_slide"];
 
@@ -271,6 +272,25 @@ export const SCHEMA: TableSpec[] = [
 			{ key: "by_student", columns: ["studentId"] },
 			{ key: "by_family", columns: ["familyId"] },
 			{ key: "by_expires", columns: ["expiresAt"] },
+		],
+	},
+	{
+		id: "learning_events",
+		columns: [
+			id("familyId"),
+			id("studentId"),
+			{ kind: "string", key: "sessionId", size: 36 },
+			{ kind: "string", key: "objectiveCode", size: 40 },
+			{ kind: "string", key: "templateKey", size: 80 },
+			{ kind: "string", key: "phase", size: 20 },
+			{ kind: "enum", key: "name", elements: [...LEARNING_EVENT_NAMES], required: true },
+			{ kind: "integer", key: "value", min: 0, max: LEARNING_EVENT_VALUE_MAX },
+		],
+		indexes: [
+			{ key: "by_student", columns: ["studentId"] },
+			{ key: "by_student_name", columns: ["studentId", "name"] },
+			{ key: "by_session", columns: ["sessionId"] },
+			{ key: "by_family", columns: ["familyId"] },
 		],
 	},
 	{

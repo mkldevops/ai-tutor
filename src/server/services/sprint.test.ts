@@ -94,6 +94,19 @@ describe("bonus sprint", () => {
 		await expect(startSprint(deps(), alice, sam)).rejects.toThrow("after today's mission has landed");
 	});
 
+	it("records mission_landed once on the landing and sprint_started only for a new run", async () => {
+		await land();
+		await getMission(deps(), alice, sam);
+		const landed = await store.learning_events.listAll({ studentId: sam, name: "mission_landed" });
+		expect(landed).toHaveLength(1);
+		expect(landed[0]).toMatchObject({ familyId: alice.familyId, sessionId: null });
+		await startSprint(deps(), alice, sam);
+		await startSprint(deps(), alice, sam);
+		const started = await store.learning_events.listAll({ studentId: sam, name: "sprint_started" });
+		expect(started).toHaveLength(1);
+		expect(started[0]).toMatchObject({ familyId: alice.familyId, value: null });
+	});
+
 	it("serves items from Secure steps and scores right out of answered", async () => {
 		await land();
 		let view = await startSprint(deps(), alice, sam);

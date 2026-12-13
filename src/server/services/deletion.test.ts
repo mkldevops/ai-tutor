@@ -6,6 +6,7 @@ import type { DataStore, TableName } from "../store/types";
 import { deleteAccount, deleteFamily, deleteStudent } from "./deletion";
 import { type Actor, createFamilyForUser, createStudent, resolveActor, STUDENT_OWNED } from "./family";
 import { answerSession, continueSession, overrideCompetency, startSession } from "./learning";
+import { recordClientLearningEvent } from "./learning-events";
 import { placeAt } from "./programme-fixtures";
 import { programmeSettingsOf } from "./programme-settings";
 
@@ -43,6 +44,7 @@ async function seedLearner(store: DataStore, actor: Actor, displayName: string) 
 		text: `${displayName} says hello`,
 		expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
 	});
+	await recordClientLearningEvent(store, actor, { sessionId, name: "lesson_exit" });
 	await store.worksheet_checks.create({
 		...base,
 		objectiveCode: OBJECTIVE,
@@ -123,6 +125,7 @@ describe("learner deletion", () => {
 		expect(await studentRowCount(store, sam)).toBe(0);
 		expect(counts.students).toBe(1);
 		expect(counts.session_messages).toBe(1);
+		expect(counts.learning_events).toBe(1);
 		expect(await studentRowCount(store, ada)).toBe(adaBefore);
 		expect(programmeSettingsOf((await store.students.get(ada))!).paused).toBe(true);
 		expect(await familyRowCounts(store, bob.familyId)).toEqual(bobBefore);

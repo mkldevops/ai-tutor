@@ -53,10 +53,12 @@ export function TutorChat({
 	sessionId,
 	question,
 	onHide,
+	onOpen,
 }: {
 	sessionId: string;
 	question?: string;
 	onHide?: () => void;
+	onOpen?: () => void;
 }) {
 	const panelId = useId();
 	const draftInput = useRef<HTMLInputElement>(null);
@@ -171,7 +173,10 @@ export function TutorChat({
 					onClick={() => {
 						if (expanded) void stop();
 						if (onHide) onHide();
-						else setExpanded(!expanded);
+						else {
+							if (!expanded) onOpen?.();
+							setExpanded(!expanded);
+						}
 					}}
 				>
 					{onHide ? "Hide Nova" : expanded ? "Hide Nova · Continue alone" : "Open Nova"}

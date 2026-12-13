@@ -153,5 +153,6 @@ export function createAppwriteStore(adminClient: Client, databaseId: string): Da
 		ingestion_jobs: make("ingestion_jobs"),
 		worksheet_checks: make("worksheet_checks"),
 		session_messages: make("session_messages"),
+		learning_events: make("learning_events"),
 	};
 }

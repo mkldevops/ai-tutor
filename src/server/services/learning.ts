@@ -41,6 +41,7 @@ import { AppError, notFound } from "./errors";
 import { latestEvidence } from "./evidence";
 import { type Actor, audit, requireStudent } from "./family";
 import { objectiveHistory } from "./history";
+import { recordLearningEvent, sessionEvent } from "./learning-events";
 import { isExpiredSession, isReachedStep, missionActivity, missionFor, missionTimeBox } from "./mission";
 import { learningOutcomes } from "./outcomes";
 import { programmeSettingsOf } from "./programme-settings";
@@ -279,7 +280,9 @@ export async function hintSession(deps: Deps, actor: Actor, sessionId: string) {
 	const now = deps.now?.() ?? new Date();
 	const session = await requireOpenSession(deps.store, actor, sessionId, now);
 	const { state, hint } = wrapLesson(() => requestHint(session.state));
-	return respond(deps.store, await saveState(deps.store, session, state, now), now, { hint });
+	const saved = await saveState(deps.store, session, state, now);
+	await recordLearningEvent(deps.store, sessionEvent(saved, "hint_opened", { item: currentItem(state) }));
+	return respond(deps.store, saved, now, { hint });
 }
 
 export async function answerSession(

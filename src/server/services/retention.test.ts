@@ -80,6 +80,19 @@ async function seed(store: DataStore) {
 		});
 	await at(40, () => message("old chat"));
 	await at(5, () => message("recent chat"));
+	const learningEvent = () =>
+		store.learning_events.create({
+			familyId: "f",
+			studentId: "s",
+			sessionId: "x",
+			objectiveCode: ids.objectiveCode,
+			templateKey: null,
+			phase: "guided",
+			name: "hint_opened",
+			value: null,
+		});
+	await at(500, learningEvent);
+	await at(5, learningEvent);
 	await at(500, () =>
 		store.audit_logs.create({ familyId: "f", actorUserId: null, action: "old", target: "t", detail: {} }),
 	);
@@ -97,10 +110,17 @@ describe("purgeExpiredData", () => {
 		const store = createMemoryStore();
 		await seed(store);
 		const report = await purgeExpiredData({ store }, DEFAULT_RETENTION, { dryRun: true, now: NOW });
-		expect(report.counts).toEqual({ open_sessions: 1, worksheet_checks: 1, session_messages: 1, audit_logs: 1 });
+		expect(report.counts).toEqual({
+			open_sessions: 1,
+			worksheet_checks: 1,
+			session_messages: 1,
+			learning_events: 1,
+			audit_logs: 1,
+		});
 		expect(report.truncated).toEqual([]);
 		expect(await store.learning_sessions.listAll({})).toHaveLength(4);
 		expect(await store.session_messages.listAll({})).toHaveLength(2);
+		expect(await store.learning_events.listAll({})).toHaveLength(2);
 		expect(await store.audit_logs.listAll({ action: "retention.purge" })).toHaveLength(0);
 	});
 
@@ -115,9 +135,11 @@ describe("purgeExpiredData", () => {
 			open_sessions: 1,
 			worksheet_checks: 1,
 			session_messages: 1,
+			learning_events: 1,
 			audit_logs: 1,
 			rate_limits: 1,
 		});
+		expect(await store.learning_events.listAll({})).toHaveLength(1);
 		expect((await store.session_messages.listAll({})).map((m) => m.text)).toEqual(["recent chat"]);
 		const sessions = await store.learning_sessions.listAll({});
 		expect(sessions).toHaveLength(3);
@@ -143,6 +165,18 @@ describe("purgeExpiredData", () => {
 		expect(await store.session_messages.listAll({})).toHaveLength(0);
 		const [entry] = await store.audit_logs.listAll({ action: "retention.purge" });
 		expect(entry.detail).toMatchObject({ policy: { sessionMessageDays: 3 }, counts: { session_messages: 2 } });
+	});
+
+	it("follows the configured learning events window", async () => {
+		vi.useFakeTimers();
+		const store = createMemoryStore();
+		await seed(store);
+		const policy: RetentionPolicy = { ...DEFAULT_RETENTION, learningEventDays: 3 };
+		const report = await purgeExpiredData({ store }, policy, { dryRun: false, now: NOW });
+		expect(report.counts.learning_events).toBe(2);
+		expect(await store.learning_events.listAll({})).toHaveLength(0);
+		const [entry] = await store.audit_logs.listAll({ action: "retention.purge" });
+		expect(entry.detail).toMatchObject({ policy: { learningEventDays: 3 }, counts: { learning_events: 2 } });
 	});
 
 	it("purges old evidence only when an evidence window is set, keeping pending revisions", async () => {

@@ -63,6 +63,7 @@ const envSchema = z
 		RETENTION_AUDIT_LOG_DAYS: z.coerce.number().int().min(30).max(3650).default(400),
 		RETENTION_EVIDENCE_DAYS: z.coerce.number().int().min(0).max(3650).default(0),
 		RETENTION_SESSION_MESSAGES_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+		RETENTION_LEARNING_EVENTS_DAYS: z.coerce.number().int().min(1).max(3650).default(400),
 	})
 	.superRefine((env, ctx) => {
 		if (env.DATA_BACKEND === "appwrite") {
