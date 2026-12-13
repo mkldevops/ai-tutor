@@ -72,6 +72,7 @@ describe("learning events", () => {
 		});
 
 		it("takes the family, learner, objective and phase from the session, not the client", async () => {
+			await toPhase("diagnostic");
 			const session = await store.learning_sessions.get(res.sessionId);
 			const item = currentItem(session!.state)!;
 			const row = await recordClientLearningEvent(store, alice, {

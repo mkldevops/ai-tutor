@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { addLearner, answerCurrent, placeOnStep, signUp, startMission } from "./lesson-helpers";
+import { addLearner, answerCurrent, openLesson, placeOnStep, signUp, startMission } from "./lesson-helpers";
 
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.66" } });
 
@@ -22,23 +22,10 @@ test("lesson support stays optional, child-controlled and outside checks", async
 		.getByTestId("confidence")
 		.getByRole("button", { name: /^3 of 5/ })
 		.click();
-	await expectNoTeaching(page);
-	await expect(page.getByTestId("answer-format")).toBeVisible();
-	const prompt = await page.getByTestId("prompt").getAttribute("data-prompt");
-	await page.getByTestId("lesson-break").click();
-	await page.getByRole("link", { name: "Resume mission" }).click();
-	await expect(page).toHaveURL(sessionUrl);
-	await expect(page.getByTestId("prompt")).toHaveAttribute("data-prompt", prompt ?? "");
-
-	for (let n = 0; n < 12; n++) {
-		if ((await page.getByTestId("phase").getAttribute("data-phase")) === "instruction") break;
-		await expectNoTeaching(page);
-		const position = await page.getByTestId("phase").textContent();
-		await answerCurrent(page);
-		await expect(page.getByTestId("phase")).not.toHaveText(position ?? "");
-		await expect(page.getByTestId("answer-saved")).toHaveCount(0);
-	}
 	await expect(page.getByTestId("phase")).toHaveAttribute("data-phase", "instruction");
+	await expect(page.getByTestId("question")).toHaveCount(0);
+	await expect(page.getByTestId("lesson-intro")).toContainText("Nova explains the lesson");
+	await openLesson(page);
 	const motion = page.getByTestId("concept-motion");
 	await expect(motion).toBeVisible();
 	await expect(page.getByTestId("explanation")).toContainText("Step 1 of");
@@ -54,6 +41,24 @@ test("lesson support stays optional, child-controlled and outside checks", async
 	await expect(timeline).toHaveValue(pausedTime);
 	// Starting practice never requires watching or reading every example.
 	await page.getByRole("button", { name: "I'm ready to practise" }).click();
+
+	await expect(page.getByTestId("phase")).toHaveAttribute("data-phase", "diagnostic");
+	await expectNoTeaching(page);
+	await expect(page.getByTestId("answer-format")).toBeVisible();
+	const prompt = await page.getByTestId("prompt").getAttribute("data-prompt");
+	await page.getByTestId("lesson-break").click();
+	await page.getByRole("link", { name: "Resume mission" }).click();
+	await expect(page).toHaveURL(sessionUrl);
+	await expect(page.getByTestId("prompt")).toHaveAttribute("data-prompt", prompt ?? "");
+
+	for (let n = 0; n < 12; n++) {
+		if ((await page.getByTestId("phase").getAttribute("data-phase")) !== "diagnostic") break;
+		await expectNoTeaching(page);
+		const position = await page.getByTestId("phase").textContent();
+		await answerCurrent(page);
+		await expect(page.getByTestId("phase")).not.toHaveText(position ?? "");
+		await expect(page.getByTestId("answer-saved")).toHaveCount(0);
+	}
 	await expect(page.getByTestId("phase")).toHaveAttribute("data-phase", "guided");
 	await expect(page.getByTestId("concept-motion").getByTestId("motion-play")).not.toBeVisible();
 

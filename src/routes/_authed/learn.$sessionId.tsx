@@ -44,8 +44,8 @@ const STREAK_PHASES = new Set(["guided", "independent"]);
 const CHAT_PHASES = new Set(["instruction", "guided"]);
 
 const PHASE_LABEL: Record<string, string> = {
-	diagnostic: "Warm-up check",
-	instruction: "Learn",
+	diagnostic: "Quick check",
+	instruction: "Lesson",
 	guided: "Practise together",
 	independent: "Show what you know",
 	review: "Review check",
@@ -69,9 +69,12 @@ function LessonPage() {
 	const quiet = session.novaMode === "quiet";
 	const extra = view.kind === "extra";
 	const step = extra ? null : flightStep(gate ? "guided" : view.phase);
-	const askCheckIn = confidence.before === undefined && (view.phase === "diagnostic" || view.phase === "review");
+	const askCheckIn =
+		confidence.before === undefined &&
+		(view.phase === "instruction" || view.phase === "diagnostic" || view.phase === "review");
 	const [heard, setHeard] = useState<{ said: string; number: string | null } | null>(null);
-	const speaker = useSpeaker(session.voice);
+	const narration = session.narration && !quiet;
+	const speaker = useSpeaker(narration);
 	const listener = useListener(session.voice, (alternatives) => {
 		const number = firstSpokenNumber(alternatives);
 		setHeard({ said: alternatives[0] ?? "", number });
@@ -140,11 +143,10 @@ function LessonPage() {
 		const parts: (string | undefined)[] = [];
 		if (gate) parts.push(gate.correct ? `Bravo! ${gate.message}` : `${gate.message} ${gate.workedSolution ?? ""}`);
 		else if (view.item) parts.push(questionSpeech(view.item));
-		else if (view.explanationSteps?.[0]) parts.push(view.explanationSteps[0].text);
 		else if (view.phase === "complete")
 			parts.push(extra ? "Extra practice done. Well done!" : "Mission complete. Well done for finishing!");
 		speaker.speak(parts.filter(Boolean).join(" "));
-	}, [quiet, speaker, spokenKey, gate, saved, view.item, view.explanationSteps, view.phase, extra]);
+	}, [quiet, speaker, spokenKey, gate, saved, view.item, view.phase, extra]);
 	useEffect(() => {
 		if (quiet || !speaker.supported || !session.hint || lastHint.current === session.hint) return;
 		lastHint.current = session.hint;
@@ -182,8 +184,15 @@ function LessonPage() {
 	};
 
 	const chatAvailable = CHAT_PHASES.has(view.phase) && !gate && !saved;
-	const narrate = session.voice && speaker.supported && !quiet ? speaker.speak : undefined;
-	const pauseNarration = session.voice && speaker.supported && !quiet ? speaker.stop : undefined;
+	const narrate = speaker.supported ? speaker.speak : undefined;
+	const pauseNarration = speaker.supported ? speaker.stop : undefined;
+	const checkIn = (
+		<ConfidenceScale
+			label="Before we start: how sure do you feel about this?"
+			onChange={(value) => void act.run({ action: "confidence", moment: "before", value })}
+		/>
+	);
+
 	const hintLine = session.hint && view.item ? numberLineFor(view.item.prompt) : null;
 
 	const novaState = novaStateForLesson({
@@ -277,14 +286,7 @@ function LessonPage() {
 					</div>
 				)}
 
-				{askCheckIn && (
-					<section className="card">
-						<ConfidenceScale
-							label="Before we start: how sure do you feel about this?"
-							onChange={(value) => void act.run({ action: "confidence", moment: "before", value })}
-						/>
-					</section>
-				)}
+				{askCheckIn && !(view.phase === "instruction" && narration) && <section className="card">{checkIn}</section>}
 
 				{gate && (
 					<AnswerFeedback
@@ -338,15 +340,22 @@ function LessonPage() {
 					</AnswerFeedback>
 				)}
 
-				{view.phase === "instruction" && (
-					<ConceptMotion objectiveCode={session.objective.code} onNarrate={narrate} onPauseNarration={pauseNarration} />
-				)}
-
 				{view.phase === "instruction" && view.explanationSteps && view.explanationSteps.length > 0 && (
 					<ExplanationStepper
 						key={`explain:${session.sessionId}`}
 						steps={view.explanationSteps}
-						onStep={quiet ? () => undefined : speaker.speak}
+						title={session.objective.title}
+						intro={narration}
+						introExtra={askCheckIn ? checkIn : null}
+						motion={
+							<ConceptMotion
+								objectiveCode={session.objective.code}
+								onNarrate={narrate}
+								onPauseNarration={pauseNarration}
+							/>
+						}
+						narrate={narrate}
+						stopNarration={speaker.stop}
 						onReady={() => void act.run({ action: "continue" })}
 						readyPending={act.pending}
 						onHear={
@@ -444,7 +453,7 @@ function LessonPage() {
 								</button>
 							</form>
 						)}
-						{session.voice && (
+						{(session.voice || speaker.supported) && (
 							<VoiceControls
 								item={view.item}
 								speaker={speaker}

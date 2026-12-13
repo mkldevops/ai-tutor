@@ -48,7 +48,12 @@ describe("Nova mode", () => {
 	it("keeps the other preferences and writes an audit entry", async () => {
 		await setStudentVoice(store, alice, sam, true);
 		await setNovaMode(store, alice, sam, "quiet");
-		expect((await store.students.get(sam))?.preferences).toEqual({ ...prefs, voice: true, novaMode: "quiet" });
+		expect((await store.students.get(sam))?.preferences).toEqual({
+			...prefs,
+			voice: true,
+			narration: true,
+			novaMode: "quiet",
+		});
 		const logs = await store.audit_logs.list({ action: "student.nova_mode" });
 		expect(logs).toHaveLength(1);
 		expect(logs[0]?.detail).toEqual({ mode: "quiet" });

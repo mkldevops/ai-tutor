@@ -62,17 +62,30 @@ export async function answerCurrent(page: Page, wrong = false) {
 	}
 }
 
+/** Nova's intro gates the lesson when narration is available; e2e reads it to keep timing deterministic. */
+export async function openLesson(page: Page) {
+	const intro = page.getByTestId("start-lesson");
+	const explanation = page.getByTestId("explanation");
+	await expect(intro.or(explanation)).toBeVisible();
+	if (await intro.isVisible()) await page.getByTestId("read-lesson").click();
+	await expect(explanation).toBeVisible();
+}
+
+export async function readLesson(page: Page) {
+	await openLesson(page);
+	const ready = page.getByRole("button", { name: "I'm ready to practise" });
+	while (!(await ready.isVisible())) await page.getByRole("button", { name: "Next" }).click();
+	await ready.click();
+	await expect(page.getByTestId("phase")).not.toHaveAttribute("data-phase", "instruction");
+}
+
 export async function completeLesson(page: Page, { wrongInGuided = 0 } = {}) {
 	let wrongLeft = wrongInGuided;
 	for (let step = 0; step < 60; step++) {
 		const phase = await page.getByTestId("phase").getAttribute("data-phase");
 		if (phase === "complete") return;
 		if (phase === "instruction") {
-			await expect(page.getByTestId("explanation")).toBeVisible();
-			const ready = page.getByRole("button", { name: "I'm ready to practise" });
-			while (!(await ready.isVisible())) await page.getByRole("button", { name: "Next" }).click();
-			await ready.click();
-			await expect(page.getByTestId("phase")).not.toHaveAttribute("data-phase", "instruction");
+			await readLesson(page);
 			await expect(page.getByTestId("explanation")).toHaveCount(0);
 			continue;
 		}

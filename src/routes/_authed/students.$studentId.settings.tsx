@@ -7,7 +7,7 @@ import { PaceSettings } from "#/components/pace-settings";
 import { requireParentArea } from "#/components/parent-gate";
 import { useProgress } from "#/components/student-progress";
 import { VoiceSettings } from "#/components/voice-settings";
-import { DEFAULT_MISSION_MINUTES, DEFAULT_PACE_TARGET } from "#/domain/types";
+import { DEFAULT_MISSION_MINUTES, DEFAULT_PACE_TARGET, narrationOn } from "#/domain/types";
 import { deleteStudentFn, exportStudentFn } from "#/server/functions";
 
 export const Route = createFileRoute("/_authed/students/$studentId/settings")({
@@ -59,6 +59,7 @@ function SettingsTab() {
 				studentId={student.id}
 				displayName={student.displayName}
 				enabled={student.preferences?.voice === true}
+				narration={narrationOn(student.preferences)}
 			/>
 
 			<section className="card space-y-3">

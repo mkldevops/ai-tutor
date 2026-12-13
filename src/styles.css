@@ -166,6 +166,9 @@
 		background: var(--ui-primary-bg);
 		color: var(--ui-primary-fg);
 	}
+	.btn[data-invite] {
+		box-shadow: 0 0 0 4px color-mix(in oklab, var(--ui-primary-bg) 35%, transparent);
+	}
 	.btn-secondary {
 		@apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
 		border-color: var(--ui-ghost-line);

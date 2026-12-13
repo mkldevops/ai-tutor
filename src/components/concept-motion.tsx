@@ -201,7 +201,7 @@ function MotionLesson({
 		if (callbacks.current.onNarrate && !onNarrate) callbacks.current.onPauseNarration?.();
 		callbacks.current = { onNarrate, onPauseNarration };
 	}, [onNarrate, onPauseNarration]);
-	useEffect(() => () => narrator.stop(), [narrator]);
+	useEffect(() => () => narrator.release(), [narrator]);
 	const [open, setOpen] = useState(!compact);
 	const [exampleIndex, setExampleIndex] = useState(0);
 	const [position, setPosition] = useState(0);

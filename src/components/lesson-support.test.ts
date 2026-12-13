@@ -55,7 +55,7 @@ describe("child lesson support", () => {
 					{ text: "First example.", reminder: false },
 					{ text: "Another example.", reminder: false },
 				],
-				onStep: () => {},
+				title: "Adding tens",
 				onReady: () => {},
 				readyPending: false,
 				extras: null,
@@ -64,6 +64,25 @@ describe("child lesson support", () => {
 		expect(html).toContain("Step 1 of 2");
 		expect(html).toContain("First example.");
 		expect(html).toContain("ready to practise");
+		expect(html).not.toContain("start-lesson");
+	});
+
+	it("opens with Nova's lesson intro when narration is available", () => {
+		const html = renderToStaticMarkup(
+			createElement(ExplanationStepper, {
+				steps: [{ text: "First example.", reminder: false }],
+				title: "Adding tens",
+				intro: true,
+				narrate: async () => true,
+				onReady: () => {},
+				readyPending: false,
+				extras: null,
+			}),
+		);
+		expect(html).toContain("Nova explains the lesson");
+		expect(html).toContain('data-testid="start-lesson"');
+		expect(html).toContain('data-testid="read-lesson"');
+		expect(html).not.toContain("Step 1 of 1");
 	});
 
 	it("describes the course status without claiming today's session passed", () => {

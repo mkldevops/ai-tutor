@@ -53,6 +53,7 @@ export const studentPreferencesSchema = z.object({
 	theme: z.enum(["calm", "bright"]).default("calm"),
 	voice: z.boolean().optional(),
 	novaMode: novaModeSchema.optional(),
+	narration: z.boolean().optional(),
 });
 export type SprintRunPreference = {
 	runId: string;
@@ -70,6 +71,10 @@ export function novaModeOf(preferences: unknown): NovaMode {
 	if (typeof preferences !== "object" || preferences === null) return "coach";
 	return (preferences as { novaMode?: unknown }).novaMode === "quiet" ? "quiet" : "coach";
 }
+
+/** Nova reads lessons aloud unless a parent turned it off, or turned the earlier all-in-one voice switch off. */
+export const narrationOn = (prefs: Partial<StudentPreferences> | undefined): boolean =>
+	prefs?.narration ?? prefs?.voice !== false;
 
 export const PROGRAMME_SKIP_REASON_MAX = 200;
 export const DEFAULT_PACE_TARGET = 4;

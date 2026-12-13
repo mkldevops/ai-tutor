@@ -15,7 +15,9 @@ test("animated teaching fits mobile and connects optional voice without continuo
 		Object.defineProperty(window, "speechSynthesis", {
 			configurable: true,
 			value: {
-				speak: (utterance: { text: string }) => state.__motionSpoken.push(utterance.text),
+				speak: (utterance: { text: string }) => {
+					if (utterance.text) state.__motionSpoken.push(utterance.text);
+				},
 				cancel: () => state.__motionCancelled++,
 				getVoices: () => [],
 			},
@@ -41,7 +43,7 @@ test("animated teaching fits mobile and connects optional voice without continuo
 	await addLearner(page, "Taylor", "5");
 	await page.getByRole("link", { name: "Open Taylor" }).click();
 	await page.getByRole("link", { name: "Settings", exact: true }).click();
-	await page.getByLabel("Use voice in lessons").check();
+	await page.getByLabel(/speak answers/).check();
 	await page.getByRole("link", { name: "Missions", exact: true }).click();
 	await placeOnStep(page, "MA-Y5-MD-POWERS10");
 	await startMission(page, "MA-Y5-MD-POWERS10");
@@ -49,14 +51,13 @@ test("animated teaching fits mobile and connects optional voice without continuo
 		.getByTestId("confidence")
 		.getByRole("button", { name: /^3 of 5/ })
 		.click();
-	for (let n = 0; n < 12; n++) {
-		if ((await page.getByTestId("phase").getAttribute("data-phase")) === "instruction") break;
-		const position = await page.getByTestId("phase").textContent();
-		await answerCurrent(page);
-		await expect(page.getByTestId("phase")).not.toHaveText(position ?? "");
-		await expect(page.getByTestId("answer-saved")).toHaveCount(0);
-	}
 	await expect(page.getByTestId("phase")).toHaveAttribute("data-phase", "instruction");
+	await page.getByTestId("start-lesson").click();
+	await expect
+		.poll(() => page.evaluate(() => (window as unknown as NarrationWindow).__motionSpoken.at(-1)))
+		.toContain("Today we learn");
+	await page.getByTestId("narration-toggle").click();
+	await expect(page.getByTestId("narration-toggle")).toHaveText("Let Nova explain");
 	const motion = page.getByTestId("concept-motion");
 	const gentle = motion.getByRole("checkbox", { name: /Gentle motion/ });
 	await expect(gentle).toBeChecked();
@@ -95,6 +96,13 @@ test("animated teaching fits mobile and connects optional voice without continuo
 	expect(svgFits).toBe(true);
 
 	await page.getByRole("button", { name: "I'm ready to practise" }).click();
+	await expect(page.getByTestId("phase")).toHaveAttribute("data-phase", "diagnostic");
+	for (let n = 0; n < 12; n++) {
+		if ((await page.getByTestId("phase").getAttribute("data-phase")) !== "diagnostic") break;
+		const position = await page.getByTestId("phase").textContent();
+		await answerCurrent(page);
+		await expect(page.getByTestId("phase")).not.toHaveText(position ?? "");
+	}
 	await expect(page.getByTestId("phase")).toHaveAttribute("data-phase", "guided");
 	await expect(page.getByTestId("motion-narrate")).not.toBeVisible();
 	await page.getByRole("button", { name: "See an animated example" }).click();

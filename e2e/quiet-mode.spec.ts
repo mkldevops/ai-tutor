@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { addLearner, answerCurrent, placeOnStep, signUp, startMission } from "./lesson-helpers";
+import { addLearner, answerCurrent, placeOnStep, readLesson, signUp, startMission } from "./lesson-helpers";
 
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.115" } });
 
@@ -41,8 +41,11 @@ test("Quiet mode keeps Nova silent until asked and counts a focus streak", async
 	await addLearner(page, "Kai", "3");
 	await page.getByRole("link", { name: "Open Kai" }).click();
 	await page.getByRole("link", { name: "Settings" }).click();
-	await page.getByTestId("voice-settings").getByLabel("Use voice in lessons").check();
-	await expect(page.getByTestId("voice-settings").getByLabel("Use voice in lessons")).toBeChecked();
+	await page
+		.getByTestId("voice-settings")
+		.getByLabel(/speak answers/)
+		.check();
+	await expect(page.getByTestId("voice-settings").getByLabel(/speak answers/)).toBeChecked();
 	await page.getByRole("link", { name: "Missions" }).click();
 	await placeOnStep(page, "MA-Y3-AS-MENTAL");
 
@@ -56,19 +59,12 @@ test("Quiet mode keeps Nova silent until asked and counts a focus streak", async
 	await page.getByTestId("mission").screenshot({ path: "test-results/quiet-mode-switch.png" });
 
 	await startMission(page, "MA-Y3-AS-MENTAL");
-	await expect(page.getByTestId("phase")).toHaveAttribute("data-phase", "diagnostic");
-	await expect(page.getByTestId("question")).toBeVisible();
-	await expect(page.getByTestId("voice-controls")).toBeVisible();
-	await expect(page.getByTestId("nova-quiet-chip")).toBeVisible();
-	await expect(page.getByTestId("objective-title")).toBeVisible();
-	await expect(page.locator(".bubble")).toHaveCount(0);
+	await expect(page.getByTestId("phase")).toHaveAttribute("data-phase", "instruction");
+	await expect(page.getByTestId("lesson-intro")).toHaveCount(0);
 	await page
 		.getByTestId("confidence")
 		.getByRole("button", { name: /^3 of 5/ })
 		.click();
-
-	while ((await page.getByTestId("phase").getAttribute("data-phase")) === "diagnostic") await answer(page);
-	await expect(page.getByTestId("phase")).toHaveAttribute("data-phase", "instruction");
 	await expect(page.getByTestId("tutor-chat")).toHaveCount(0);
 	const ask = page.getByTestId("ask-nova");
 	await expect(ask).toHaveAttribute("aria-expanded", "false");
@@ -82,9 +78,14 @@ test("Quiet mode keeps Nova silent until asked and counts a focus streak", async
 	await expect(page.getByTestId("tutor-chat")).toHaveCount(0);
 	await expect(ask).toHaveAttribute("aria-expanded", "false");
 
-	const ready = page.getByRole("button", { name: "I'm ready to practise" });
-	while (!(await ready.isVisible())) await page.getByRole("button", { name: "Next" }).click();
-	await ready.click();
+	await readLesson(page);
+	await expect(page.getByTestId("phase")).toHaveAttribute("data-phase", "diagnostic");
+	await expect(page.getByTestId("question")).toBeVisible();
+	await expect(page.getByTestId("voice-controls")).toBeVisible();
+	await expect(page.getByTestId("nova-quiet-chip")).toBeVisible();
+	await expect(page.getByTestId("objective-title")).toBeVisible();
+	await expect(page.locator(".bubble")).toHaveCount(0);
+	while ((await page.getByTestId("phase").getAttribute("data-phase")) === "diagnostic") await answer(page);
 	await expect(page.getByTestId("phase")).toHaveAttribute("data-phase", "guided");
 
 	const streak = page.getByTestId("focus-streak");

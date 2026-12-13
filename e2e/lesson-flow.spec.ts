@@ -19,8 +19,8 @@ test("two learners complete separate lessons with isolated progress", async ({ p
 	await expect(page.getByTestId("course").getByRole("button")).toHaveCount(0);
 	await expect(page.getByTestId("course").getByRole("link")).toHaveCount(0);
 	await startMission(page, "MA-Y3-AS-MENTAL");
-	await expect(page.getByTestId("phase")).toHaveAttribute("data-phase", "diagnostic");
-	await expect(page.getByTestId("flight-plan").locator('[aria-current="step"]')).toContainText("Recall");
+	await expect(page.getByTestId("phase")).toHaveAttribute("data-phase", "instruction");
+	await expect(page.getByTestId("flight-plan").locator('[aria-current="step"]')).toContainText("Lesson");
 	await page
 		.getByTestId("confidence")
 		.getByRole("button", { name: /^2 of 5/ })

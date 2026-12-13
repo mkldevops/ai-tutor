@@ -38,6 +38,12 @@ function recognitionCtor(): RecognitionCtor | null {
 const REMOTE_WAIT_MS = 8_000;
 const MAX_REMOTE_CHARS = 600;
 
+/** Browser voices sometimes never fire `end`; give up waiting after a generous estimate. */
+export const speechTimeoutMs = (spoken: string) =>
+	3_000 + spoken.length * 90 + (spoken.match(/\d/g)?.length ?? 0) * 350;
+const STILL_SPEAKING_RECHECK_MS = 1_500;
+const MAX_SPEECH_WAIT_MS = 90_000;
+
 const hasSynth = () => typeof window !== "undefined" && "speechSynthesis" in window;
 
 export function useSpeaker(enabled: boolean) {
@@ -48,6 +54,12 @@ export function useSpeaker(enabled: boolean) {
 	const audio = useRef<HTMLAudioElement | null>(null);
 	const turn = useRef(0);
 	const primed = useRef(false);
+	const finish = useRef<((done: boolean) => void) | null>(null);
+	const settle = useCallback((done: boolean) => {
+		const resolve = finish.current;
+		finish.current = null;
+		resolve?.(done);
+	}, []);
 
 	useEffect(() => {
 		setSupported(enabled && typeof window !== "undefined" && (hasSynth() || "Audio" in window));
@@ -55,33 +67,55 @@ export function useSpeaker(enabled: boolean) {
 
 	const silence = useCallback(() => {
 		turn.current++;
+		settle(false);
 		audio.current?.pause();
 		audio.current = null;
 		setSpeaking(false);
 		if (hasSynth()) window.speechSynthesis.cancel();
-	}, []);
+	}, [settle]);
 
 	useEffect(() => {
 		if (!supported) return;
 		return silence;
 	}, [supported, silence]);
 
-	const browserSpeak = useCallback((spoken: string, mine: number) => {
-		if (!hasSynth()) return;
-		const synth = window.speechSynthesis;
-		const utterance = new SpeechSynthesisUtterance(spoken);
-		utterance.lang = LANG;
-		utterance.rate = 0.95;
-		const voice = synth.getVoices().find((v) => v.lang === LANG);
-		if (voice) utterance.voice = voice;
-		const set = (on: boolean) => () => {
-			if (mine === turn.current) setSpeaking(on);
-		};
-		utterance.onstart = set(true);
-		utterance.onend = set(false);
-		utterance.onerror = set(false);
-		synth.speak(utterance);
-	}, []);
+	const browserSpeak = useCallback(
+		(spoken: string, mine: number) => {
+			if (!hasSynth()) {
+				if (mine === turn.current) settle(false);
+				return;
+			}
+			const synth = window.speechSynthesis;
+			const utterance = new SpeechSynthesisUtterance(spoken);
+			utterance.lang = LANG;
+			utterance.rate = 0.95;
+			const voice = synth.getVoices().find((v) => v.lang === LANG);
+			if (voice) utterance.voice = voice;
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			const startedAt = Date.now();
+			const wait = (ms: number) => {
+				timer = setTimeout(() => {
+					const stillSpeaking = synth.speaking && Date.now() - startedAt < MAX_SPEECH_WAIT_MS;
+					if (stillSpeaking && mine === turn.current) wait(STILL_SPEAKING_RECHECK_MS);
+					else end(true);
+				}, ms);
+			};
+			wait(speechTimeoutMs(spoken));
+			const end = (done: boolean) => {
+				clearTimeout(timer);
+				if (mine !== turn.current) return;
+				setSpeaking(false);
+				settle(done);
+			};
+			utterance.onstart = () => {
+				if (mine === turn.current) setSpeaking(true);
+			};
+			utterance.onend = () => end(true);
+			utterance.onerror = () => end(false);
+			synth.speak(utterance);
+		},
+		[settle],
+	);
 
 	const remoteClip = useCallback(async (spoken: string): Promise<string | null> => {
 		const known = clips.current.get(spoken);
@@ -105,20 +139,23 @@ export function useSpeaker(enabled: boolean) {
 	}, []);
 
 	const speak = useCallback(
-		async (text: string) => {
-			if (!supported || !text.trim()) return;
+		async (text: string): Promise<boolean> => {
+			if (!supported || !text.trim()) return false;
 			if (!primed.current && hasSynth()) {
 				primed.current = true;
 				window.speechSynthesis.speak(new SpeechSynthesisUtterance(""));
 			}
 			silence();
 			const mine = turn.current;
+			const finished = new Promise<boolean>((resolve) => {
+				finish.current = resolve;
+			});
 			const spoken = toSpeech(text);
 			const src = await remoteClip(spoken);
-			if (mine !== turn.current) return;
+			if (mine !== turn.current) return finished;
 			if (!src) {
 				browserSpeak(spoken, mine);
-				return;
+				return finished;
 			}
 			let fellBack = false;
 			const fallBack = () => {
@@ -135,12 +172,15 @@ export function useSpeaker(enabled: boolean) {
 				if (mine === turn.current) setSpeaking(true);
 			};
 			el.onended = () => {
-				if (mine === turn.current) setSpeaking(false);
+				if (mine !== turn.current) return;
+				setSpeaking(false);
+				settle(true);
 			};
 			el.onerror = fallBack;
 			await el.play().catch(fallBack);
+			return finished;
 		},
-		[supported, silence, remoteClip, browserSpeak],
+		[supported, silence, remoteClip, browserSpeak, settle],
 	);
 
 	const stop = useCallback(() => silence(), [silence]);

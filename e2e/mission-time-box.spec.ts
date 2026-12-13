@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { programmeSteps } from "../src/curriculum/programme";
-import { addLearner, answerCurrent, completeLesson, signUp, startMission } from "./lesson-helpers";
+import { addLearner, answerCurrent, completeLesson, readLesson, signUp, startMission } from "./lesson-helpers";
 
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.114" } });
 test.skip(
@@ -19,9 +19,7 @@ async function moveServerClock(page: Page, minutes: number) {
 async function takeOneStep(page: Page) {
 	const phase = await page.getByTestId("phase").getAttribute("data-phase");
 	if (phase === "instruction") {
-		const ready = page.getByRole("button", { name: "I'm ready to practise" });
-		while (!(await ready.isVisible())) await page.getByRole("button", { name: "Next" }).click();
-		await ready.click();
+		await readLesson(page);
 		return;
 	}
 	await answerCurrent(page);
@@ -82,13 +80,14 @@ test("a mission past its time box ends after the current item and lands", async 
 
 	await moveServerClock(page, 11);
 	await takeOneStep(page);
+	if (await page.getByTestId("question").isVisible()) await takeOneStep(page);
 	await expect(page.getByTestId("landing-meta")).toHaveText("Mission landed · 5 min", { timeout: 15_000 });
 	await expect(page).toHaveURL(/\/students\/[^/]+$/);
 
 	const landing = page.getByTestId("mission");
 	await expect(landing).toHaveAttribute("data-reason", "time_up");
 	await expect(page.getByTestId("landing-copy")).toContainText("You can always do more after");
-	await expect(page.getByTestId("landing-today")).toContainText("Carries on next time");
+	await expect(page.getByTestId("landing-today")).toContainText("1 of 4 · keep going");
 	await expect(landing.getByRole("button", { name: "Launch mission" })).toHaveCount(0);
 	await expect(landing.getByRole("link", { name: "Resume mission" })).toHaveCount(0);
 	await expect(page.getByTestId(`step-${FIRST}`)).toHaveAttribute("data-state", "current");

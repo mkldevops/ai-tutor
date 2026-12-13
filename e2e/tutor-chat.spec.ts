@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { placeOnStep, startMission } from "./lesson-helpers";
+import { openLesson, placeOnStep, startMission } from "./lesson-helpers";
 import { normalise, solve } from "./solver";
 
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.41" } });
@@ -29,6 +29,7 @@ async function advanceTo(page: Page, phase: string) {
 		const current = await page.getByTestId("phase").getAttribute("data-phase");
 		if (current === phase) return;
 		if (current === "instruction") {
+			await openLesson(page);
 			const ready = page.getByRole("button", { name: "I'm ready to practise" });
 			while (!(await ready.isVisible())) await page.getByRole("button", { name: "Next" }).click();
 			await ready.click();
@@ -57,12 +58,11 @@ test("Nova chats during tutoring and stays silent during the check", async ({ pa
 	await placeOnStep(page, "MA-Y3-AS-MENTAL");
 	await startMission(page, "MA-Y3-AS-MENTAL");
 
-	await expect(page.getByTestId("phase")).toHaveAttribute("data-phase", "diagnostic");
+	await expect(page.getByTestId("phase")).toHaveAttribute("data-phase", "instruction");
 	await page
 		.getByTestId("confidence")
 		.getByRole("button", { name: /^3 of 5/ })
 		.click();
-	await expect(page.getByTestId("tutor-chat")).toHaveCount(0);
 	const sessionId = page.url().split("/learn/")[1]?.split(/[?#]/)[0] ?? "";
 
 	await advanceTo(page, "instruction");
@@ -144,6 +144,8 @@ test("Nova chats during tutoring and stays silent during the check", async ({ pa
 	await expect(chat.getByLabel("Message to Nova")).toHaveValue("Keep my draft");
 	await expect(page.locator("html")).toHaveAttribute("data-nova-stopped", "2");
 
+	await advanceTo(page, "diagnostic");
+	await expect(page.getByTestId("tutor-chat")).toHaveCount(0);
 	await advanceTo(page, "guided");
 	await expect(page.getByTestId("tutor-chat")).toBeVisible();
 	const currentPrompt = await page.getByTestId("prompt").getAttribute("data-prompt");

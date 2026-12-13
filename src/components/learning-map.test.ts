@@ -4,8 +4,8 @@ import { FLIGHT_STEPS, flightStep, stepChip } from "./learning-map";
 
 describe("flightStep", () => {
 	it("maps lesson phases onto the four flight steps", () => {
-		expect(flightStep("diagnostic")).toBe(0);
-		expect(flightStep("instruction")).toBe(1);
+		expect(flightStep("instruction")).toBe(0);
+		expect(flightStep("diagnostic")).toBe(1);
 		expect(flightStep("guided")).toBe(2);
 		expect(flightStep("independent")).toBe(3);
 	});

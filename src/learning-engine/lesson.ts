@@ -41,6 +41,7 @@ export type LessonState = {
 	reteachPrerequisites?: string[];
 	seenQuestions?: string[];
 	log: LessonLogEntry[];
+	taught?: boolean;
 };
 
 export const MAX_UNIQUE_ATTEMPTS = 32;
@@ -151,7 +152,7 @@ const guidedOpening = (objectiveCode: string): ItemType | undefined =>
 	supportedTypes(objectiveCode).includes("digit_slide") ? "digit_slide" : undefined;
 
 const initialPhase = (kind: SessionKind): LessonPhase =>
-	kind === "review" ? "review" : kind === "extra" ? "guided" : "diagnostic";
+	kind === "review" ? "review" : kind === "extra" ? "guided" : "instruction";
 
 export function startLesson(args: {
 	kind: SessionKind;
@@ -186,15 +187,31 @@ export function startLesson(args: {
 		state.items = [nextItem(state, state.objectiveCode, state.difficulty, guidedOpening(state.objectiveCode))];
 		return state;
 	}
+	return state;
+}
+
+function checkItems(state: LessonState): Item[] {
 	const items: Item[] = [];
-	for (const code of args.prerequisiteCodes) {
+	for (let i = 0; i < LESSON_SIZES.diagnosticTarget; i++) {
+		items.push(nextItem(state, state.objectiveCode, 1));
+	}
+	for (const code of state.prerequisiteCodes) {
 		for (let i = 0; i < LESSON_SIZES.diagnosticPrereq; i++) items.push(nextItem(state, code, 2));
 	}
-	for (let i = 0; i < LESSON_SIZES.diagnosticTarget; i++) {
-		items.push(nextItem(state, args.objectiveCode, 1));
-	}
-	state.items = items;
-	return state;
+	return items;
+}
+
+const checkDone = (state: LessonState) => state.log.some((l) => l.mode === "diagnostic");
+
+function startGuided(state: LessonState): LessonState {
+	const next: LessonState = { ...state, phase: "guided", index: 0, items: [], hintsShown: 0 };
+	const reteach = next.reteachPrerequisites?.[0];
+	next.items = [
+		reteach
+			? nextItem(next, reteach, 1, guidedOpening(reteach))
+			: nextItem(next, next.objectiveCode, next.difficulty, guidedOpening(next.objectiveCode)),
+	];
+	return next;
 }
 
 export function currentItem(state: LessonState): Item | null {
@@ -227,6 +244,7 @@ export function buildExplanation(state: LessonState): string[] {
 		const prereq = getObjective(code);
 		if (prereq) lines.push("First, a quick reminder:", ...prereq.explanation);
 	}
+	if (state.taught && lines.length > 0) return lines;
 	const target = getObjective(state.objectiveCode);
 	if (target) lines.push(...target.explanation);
 	return lines;
@@ -237,6 +255,7 @@ export function buildExplanationSteps(state: LessonState): ExplanationStep[] {
 	for (const code of state.weakPrerequisites) {
 		for (const text of getObjective(code)?.explanation ?? []) steps.push({ reminder: true, text });
 	}
+	if (state.taught && steps.length > 0) return steps;
 	for (const text of getObjective(state.objectiveCode)?.explanation ?? []) steps.push({ reminder: false, text });
 	return steps;
 }
@@ -250,13 +269,9 @@ export function requestHint(state: LessonState): { state: LessonState; hint: str
 
 export function continueToPractice(state: LessonState): LessonState {
 	if (state.phase !== "instruction") throw new LessonError("Not in instruction phase.");
-	const next: LessonState = { ...state, phase: "guided", index: 0, items: [], hintsShown: 0 };
-	const reteach = next.reteachPrerequisites?.[0];
-	next.items = [
-		reteach
-			? nextItem(next, reteach, 1, guidedOpening(reteach))
-			: nextItem(next, next.objectiveCode, next.difficulty, guidedOpening(next.objectiveCode)),
-	];
+	if (state.kind !== "lesson" || checkDone(state)) return startGuided({ ...state, taught: true });
+	const next: LessonState = { ...state, taught: true, phase: "diagnostic", index: 0, items: [], hintsShown: 0 };
+	next.items = checkItems(next);
 	return next;
 }
 
@@ -296,6 +311,9 @@ export function submitAnswer(
 			);
 			const targetAllCorrect = diag.filter((l) => l.objectiveCode === state.objectiveCode).every((l) => l.correct);
 			state.difficulty = targetAllCorrect && state.weakPrerequisites.length === 0 ? 2 : 1;
+			if (state.taught && state.weakPrerequisites.length === 0) {
+				return { state: startGuided(state), entry, feedback: null };
+			}
 			state.phase = "instruction";
 			state.items = [];
 			state.index = 0;

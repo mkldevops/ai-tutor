@@ -1,8 +1,8 @@
 import type { CompetencyStatus, LessonPhase, PublicItem } from "#/domain/types";
 
 export const PHASE_SUPPORT: Record<Exclude<LessonPhase, "complete">, string> = {
-	diagnostic: "Try one question at a time. It's okay if you are not sure yet.",
-	instruction: "Explore this example at your own pace. You can go back whenever you like.",
+	diagnostic: "Let's see what you understood. One question at a time. It's okay if you are not sure yet.",
+	instruction: "Nova explains the lesson first. Listen, watch, and go back whenever you like.",
 	guided: "Try this question. A hint is here if you need one.",
 	independent: "Your turn to try on your own. Take your time with each answer.",
 	review: "Try this on your own to see what you remember. Take your time.",
