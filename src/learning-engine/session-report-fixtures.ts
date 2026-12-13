@@ -15,6 +15,18 @@ export const KEPT_TAIL: Answer = {
 	expected: "542,000",
 	response: "542,516",
 };
+/** The five rounding slips seen in prod on 2026-12-13: three missed carries, then two answers at the wrong place. */
+export const PROD_ROUNDING_SLIPS = {
+	noCarry: [
+		{ prompt: "Round 341,986 to the nearest 100.", expected: "342,000", response: "341,900" },
+		{ prompt: "Round 298,854 to the nearest 10,000.", expected: "300,000", response: "290,000" },
+		{ prompt: "Round 997,082 to the nearest 10,000.", expected: "1,000,000", response: "997,000" },
+	],
+	wrongPlace: [
+		{ prompt: "Round 644,976 to the nearest 10,000.", expected: "640,000", response: "600,000" },
+		{ prompt: "Round 56,456 to the nearest 10.", expected: "56,460", response: "56,500" },
+	],
+} as const satisfies Record<string, readonly Answer[]>;
 const ROUND_RIGHT: Answer = { prompt: "Round 38,250 to the nearest 100.", expected: "38,300", response: "38,300" };
 export const WRONG_WAY: Answer = { prompt: "43.3 × 10 = ?", expected: "433", response: "4.33" };
 const POWERS_RIGHT: Answer = { prompt: "6.27 × 100 = ?", expected: "627", response: "627" };
@@ -186,5 +198,27 @@ export function ordinaryDay(): SessionDay {
 		"f6e5d4c3b2a1",
 		[{ id: "s10-round", code: ROUND, kind: "lesson", confidence: { before: 2, after: 3 } }],
 		(i) => ({ answer: ROUND_RIGHT, correct: i !== 10 && i !== 13, ms: i >= 9 ? 12 * SECOND : 6 * SECOND }),
+	);
+}
+
+/** 13 Dec in prod: the kept tail is gone, rounding up over a 9 is cut off three times, two late answers use the wrong place. */
+export function december13Rounding(): SessionDay {
+	const slips = new Map<number, Answer>([
+		[4, PROD_ROUNDING_SLIPS.noCarry[0]],
+		[9, PROD_ROUNDING_SLIPS.noCarry[1]],
+		[14, PROD_ROUNDING_SLIPS.noCarry[2]],
+		[22, PROD_ROUNDING_SLIPS.wrongPlace[0]],
+		[25, PROD_ROUNDING_SLIPS.wrongPlace[1]],
+	]);
+	return buildDay(
+		"2026-12-13",
+		"2026-12-13T16:00:00.000Z",
+		40 * SECOND,
+		"f6e5d4c3b2a1",
+		[{ id: "s13-round", code: ROUND, kind: "lesson" }, ...extras("s13-round-extra", ROUND, 3)],
+		(i) => {
+			const slip = slips.get(i);
+			return { answer: slip ?? ROUND_RIGHT, correct: !slip, ms: 9 * SECOND };
+		},
 	);
 }

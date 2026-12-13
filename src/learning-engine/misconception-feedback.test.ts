@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Item } from "#/domain/types";
 import { startLesson, submitAnswer } from "./lesson";
-import { keptRoundingTail } from "./misconception-feedback";
+import { attemptMistake, keptRoundingTail, missedRoundingCarry, roundedToWrongPlace } from "./misconception-feedback";
 
 const rounding: Item = {
 	id: "round",
@@ -185,5 +185,60 @@ describe("digit slide feedback", () => {
 	it("grades the slid number and falls back for a response that is not the same digits", () => {
 		expect(answer(times10, "823").feedback?.correct).toBe(true);
 		expect(answer(times10, "824").feedback?.message).toBe("Not quite. Let's look at it together.");
+	});
+});
+
+describe("rounding carry and place feedback", () => {
+	const item = (prompt: string, expected: string): Item => ({ ...rounding, prompt, answer: expected });
+
+	it("shows the carry when a 9 rounds up, for the prod answers", () => {
+		expect(answer(item("Round 341,986 to the nearest 100.", "342,000"), "341,900").feedback?.message).toBe(
+			"The 9 becomes 10, so carry 1 to the next column: 341,986 → 342,000.",
+		);
+		expect(answer(item("Round 298,854 to the nearest 10,000.", "300,000"), "290,000").feedback?.message).toBe(
+			"The 9 becomes 10, so carry 1 to the next column: 298,854 → 300,000.",
+		);
+		expect(answer(item("Round 997,082 to the nearest 10,000.", "1,000,000"), "997,000").feedback?.message).toBe(
+			"The 9 becomes 10, so carry 1 to the next column: 997,082 → 1,000,000.",
+		);
+	});
+
+	it("explains rounding up without a 9", () => {
+		const { feedback } = answer(item("Round 1,250 to the nearest 100.", "1,300"), "1,200");
+		expect(feedback?.message).toBe(
+			"The digit after the hundreds digit is 5 or more, so the hundreds digit goes up by 1: 1,250 → 1,300.",
+		);
+		expect(feedback?.workedSolution).toContain("halfway, so round up");
+	});
+
+	it("names the place asked and the place used, for the prod answers", () => {
+		expect(answer(item("Round 644,976 to the nearest 10,000.", "640,000"), "600,000").feedback?.message).toBe(
+			"The question asks for the nearest 10,000, so round at the ten thousands digit. 600,000 is 644,976 rounded to the nearest 100,000, at the hundred thousands digit.",
+		);
+		expect(answer(item("Round 56,456 to the nearest 10.", "56,460"), "56,500").feedback?.message).toBe(
+			"The question asks for the nearest 10, so round at the tens digit. 56,500 is 56,456 rounded to the nearest 100, at the hundreds digit.",
+		);
+	});
+
+	it("keeps the kept-tail cases ahead of the new patterns", () => {
+		const kept = item("Round 39,953 to the nearest 100.", "40,000");
+		expect(answer(kept, "40,053").feedback?.keptTail).toMatchObject({ higherRight: true });
+		expect(answer(kept, "39,953").feedback?.keptTail).toMatchObject({ higherRight: false });
+	});
+
+	it("prefers the missed carry when the cut-off number is also the place above", () => {
+		const base = { objectiveCode: "MA-Y5-PV-ROUND", prompt: "Round 12,060 to the nearest 100.", expected: "12,100" };
+		expect(missedRoundingCarry({ ...base, response: "12,000" })).toMatchObject({ ripple: false });
+		expect(roundedToWrongPlace({ ...base, response: "12,000" })).toMatchObject({ usedUnit: 1000 });
+		expect(attemptMistake({ ...base, itemType: "numeric", correct: false, response: "12,000" })).toBe(
+			"rounding.no_carry",
+		);
+	});
+
+	it("ignores answers that round down, or rounding to a smaller place than tens", () => {
+		const down = { objectiveCode: "MA-Y5-PV-ROUND", prompt: "Round 55,933 to the nearest 100.", expected: "55,900" };
+		expect(missedRoundingCarry({ ...down, response: "55,800" })).toBeNull();
+		const tens = { objectiveCode: "MA-Y5-PV-ROUND", prompt: "Round 56,456 to the nearest 10.", expected: "56,460" };
+		expect(roundedToWrongPlace({ ...tens, response: "56,456" })).toBeNull();
 	});
 });

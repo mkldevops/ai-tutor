@@ -73,6 +73,8 @@ export function stepDetailLine(step: StepReport): string {
 export const MISTAKE_LABELS: Record<MistakePattern, string> = {
 	"rounding.kept_tail": "Rounding: the right digit is rounded, but the digits after it are kept",
 	"rounding.kept_number": "Rounding: the number is written back unchanged",
+	"rounding.no_carry": "Rounding: should round up, but the digits are cut off instead of carrying 1",
+	"rounding.wrong_place": "Rounding: rounded to the place above or below the one asked",
 	"powers10.wrong_direction": "× and ÷ by 10, 100, 1,000: the answer went the wrong way",
 	"powers10.too_far": "× and ÷ by 10, 100, 1,000: digits moved too many places",
 	"powers10.not_far_enough": "× and ÷ by 10, 100, 1,000: digits moved too few places",
