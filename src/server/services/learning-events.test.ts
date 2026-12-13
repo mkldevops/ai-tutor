@@ -7,7 +7,14 @@ import { resetRateLimits } from "../rate-limit";
 import { createMemoryStore } from "../store/memory-store";
 import type { DataStore } from "../store/types";
 import { type Actor, createFamilyForUser, createStudent, exportStudentData, setNovaMode } from "./family";
-import { answerSession, continueSession, hintSession, type SessionResponse, startSession } from "./learning";
+import {
+	answerSession,
+	continueSession,
+	getSession,
+	hintSession,
+	type SessionResponse,
+	startSession,
+} from "./learning";
 import {
 	missionFeelingToday,
 	recentMissionFeelings,
@@ -234,6 +241,15 @@ describe("learning events", () => {
 			]);
 		});
 
+		it("asks at the end of extra practice and stops once answered", async () => {
+			res = await startSession({ store }, alice, { studentId: sam, objectiveCode: OBJECTIVE, kind: "extra" });
+			expect(res.feeling).toEqual({ ask: false, value: null });
+			await toPhase("complete");
+			expect(res.feeling).toEqual({ ask: true, value: null });
+			await recordMissionFeeling(store, alice, { studentId: sam, value: 1, sessionId: res.sessionId }, new Date());
+			expect((await getSession({ store }, alice, res.sessionId)).feeling).toEqual({ ask: false, value: 1 });
+		});
+
 		it("refuses another family, a foreign session and an out-of-range value", async () => {
 			await expect(recordMissionFeeling(store, bob, { studentId: sam, value: 2 }, day1)).rejects.toThrow(/not found/i);
 			const other = (await createStudent(store, bob, { displayName: "Bo", yearGroup: 3, preferences: prefs })).id;
@@ -277,8 +293,12 @@ describe("learning events", () => {
 
 	it("is part of the learner export", async () => {
 		await recordClientLearningEvent(store, alice, { sessionId: res.sessionId, name: "chat_opened" });
+		await recordMissionFeeling(store, alice, { studentId: sam, value: 2 }, new Date());
 		const data = await exportStudentData(store, alice, sam);
-		expect(data.learning_events).toEqual([expect.objectContaining({ name: "chat_opened", sessionId: res.sessionId })]);
+		expect(data.learning_events).toEqual([
+			expect.objectContaining({ name: "chat_opened", sessionId: res.sessionId }),
+			expect.objectContaining({ name: "mission_feeling", sessionId: null, value: 2 }),
+		]);
 	});
 
 	describe("POST /api/learning-events", () => {

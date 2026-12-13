@@ -29,7 +29,7 @@ export function FeelingCheck({
 					<button
 						key={f.feeling}
 						type="button"
-						className="min-h-11 rounded-md border px-4 text-[15px] transition-colors disabled:cursor-not-allowed"
+						className="min-h-11 rounded-md border px-4 text-[15px] transition-colors aria-disabled:cursor-not-allowed"
 						style={
 							value === f.value
 								? {
@@ -41,8 +41,10 @@ export function FeelingCheck({
 								: { borderColor: "rgb(255 255 255 / 0.14)", color: "var(--color-mist)" }
 						}
 						aria-pressed={value === f.value}
-						disabled={save.pending || answered}
-						onClick={() => void save.run(f.value)}
+						aria-disabled={save.pending || answered}
+						onClick={() => {
+							if (!save.pending && !answered) void save.run(f.value);
+						}}
 					>
 						{f.label}
 					</button>

@@ -51,7 +51,8 @@ test("the landing records how the mission felt once, and the parent sees it", as
 	await page.keyboard.press("Enter");
 	await expect(check.getByRole("button", { name: "Just right" })).toHaveAttribute("aria-pressed", "true");
 	await expect(check.getByTestId("feeling-thanks")).toBeVisible();
-	await expect(check.getByRole("button", { name: "Too hard" })).toBeDisabled();
+	await expect(check.getByRole("button", { name: "Too hard" })).toHaveAttribute("aria-disabled", "true");
+	await expect(check.getByRole("button", { name: "Just right" })).toBeFocused();
 
 	await page.reload({ waitUntil: "networkidle" });
 	const after = page.getByRole("group", { name: "How was today?" });
