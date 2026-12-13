@@ -66,6 +66,7 @@ const TABLES: TableName[] = [
 	"ingestion_jobs",
 	"worksheet_checks",
 	"session_messages",
+	"learning_events",
 ];
 
 export function createMemoryStore(now: () => Date = () => new Date()): DataStore {

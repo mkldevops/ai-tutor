@@ -29,6 +29,7 @@ Every student read or write goes through a server function that checks the paren
 | `revision_schedules` | Objective, due date, status | Spaced review | _TBD_ | Pending rows kept; done/superseded rows follow evidence retention |
 | `worksheet_checks` | Image sha256, MIME type, byte size, model id, transcribed items, handwriting note, flags, parent review | Check a printed worksheet from a photo | _TBD_ | `RETENTION_WORKSHEET_CHECK_DAYS` (90). Parents can delete one at any time |
 | `session_messages` | Nova chat turns during a lesson: role (child/tutor), text (child ≤ 500 chars, reply ≤ 1,500), session, expiry | Show the conversation and give the model the last turns | _TBD_ | `RETENTION_SESSION_MESSAGES_DAYS` (30): hidden after expiry, pruned on the next chat write, deleted by the purge task |
+| `learning_events` | Lesson signals as an enum name and an optional number, never free text: `lesson_exit` (item position), `hint_opened`, `audio_replayed`, `chat_opened`, `nova_mode_changed` (0 coach / 1 quiet), `feedback_viewed` (ms the wrong-answer feedback stayed open), `mission_landed`, `sprint_started`; with session, objective, item template key and phase when the event belongs to a lesson | Find where lessons are hard (exits, hints, replays) to improve content | _TBD_ | `RETENTION_LEARNING_EVENTS_DAYS` (400), deleted by the purge task |
 | `audit_logs` | Action, target id, actor user id, family id, small detail (counts, field names; no names or answers) | Accountability, abuse investigation | _TBD_ | `RETENTION_AUDIT_LOG_DAYS` (400, minimum 30) |
 | `rate_limits` | Hashed bucket id (sha256 of key + window), count, expiry | Abuse protection | _TBD_ | Deleted after the window ends (purge task) |
 | `knowledge_sources`, `knowledge_versions`, `learning_resources`, `ingestion_jobs`, `curricula`, `learning_objectives`, `objective_prerequisites` | Public curriculum text (DfE programme of study), versions, admin review notes and user ids | Curriculum retrieval | _TBD_ | Kept; not child data |
@@ -55,20 +56,25 @@ Nitro task `retention:purge` (`src/server/tasks/retention-purge.ts`) runs daily 
   the counts so far and the failed step, then stops.
 - Chat audit entries (`tutor.chat`, `tutor.chat_refused`) hold the outcome, phase, duration and lengths,
   never the text.
+- Learning events come from two places. The server writes `hint_opened`, `nova_mode_changed`, `mission_landed`
+  and `sprint_started` itself. The lesson page sends `lesson_exit`, `audio_replayed`, `chat_opened` and
+  `feedback_viewed` to `POST /api/learning-events` (signed-in parent, same-origin, ≤ 512 bytes, strict enum
+  schema, 300 per family per hour). The server takes the family, learner, objective, phase and template key from
+  the session, never from the client.
 - `student_competencies` are never purged. Purging evidence does not recompute statuses.
 
 ## Export and deletion
 
 - **Export**: the learner page downloads a JSON file with the learner record and every row of
-  `learning_sessions`, `assessment_attempts`, `student_competencies`, `mastery_events`, `revision_schedules`
-  `worksheet_checks` and `session_messages` for that learner (full history, paged). Audited as
+  `learning_sessions`, `assessment_attempts`, `student_competencies`, `mastery_events`, `revision_schedules`,
+  `worksheet_checks`, `session_messages` and `learning_events` for that learner (full history, paged). Audited as
   `student.export`.
 Deletion code: `src/server/services/deletion.ts`. Both flows need a typed confirmation that the server checks,
 are rate limited per user, and resolve the family from the session, never from a client-sent id.
 
 - **Delete a learner** (learner settings, type the learner's name): removes every row of the learner in
   `learning_sessions`, `assessment_attempts`, `student_competencies`, `mastery_events`, `revision_schedules`,
-  `worksheet_checks` and `session_messages`, then the `students` row. Audited as `student.delete_requested`
+  `worksheet_checks`, `session_messages` and `learning_events`, then the `students` row. Audited as `student.delete_requested`
   and `student.delete` (row counts per table only; no name, answer or message).
 - **Delete the family and account** (account settings, owner only, type the account email): deletes every
   learner as above, sweeps any remaining row with the family id in those tables, then `families`,

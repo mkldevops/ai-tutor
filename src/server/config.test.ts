@@ -82,6 +82,13 @@ describe("tutor chat", () => {
 		expect(() => loadConfig({ RETENTION_SESSION_MESSAGES_DAYS: "400" })).toThrow(/RETENTION_SESSION_MESSAGES_DAYS/);
 	});
 
+	it("keeps learning events for 400 days by default, within 1 to 3650 days", () => {
+		expect(loadConfig({}).RETENTION_LEARNING_EVENTS_DAYS).toBe(400);
+		expect(loadConfig({ RETENTION_LEARNING_EVENTS_DAYS: "30" }).RETENTION_LEARNING_EVENTS_DAYS).toBe(30);
+		expect(() => loadConfig({ RETENTION_LEARNING_EVENTS_DAYS: "0" })).toThrow(/RETENTION_LEARNING_EVENTS_DAYS/);
+		expect(() => loadConfig({ RETENTION_LEARNING_EVENTS_DAYS: "4000" })).toThrow(/RETENTION_LEARNING_EVENTS_DAYS/);
+	});
+
 	it("allows the fake model outside production only", () => {
 		expect(loadConfig({ AI_MODEL: "fake/tutor" }).AI_MODEL).toBe("fake/tutor");
 		expect(() => loadConfig({ NODE_ENV: "production", AI_MODEL: "fake/tutor" })).toThrow(/fake\/ models/);

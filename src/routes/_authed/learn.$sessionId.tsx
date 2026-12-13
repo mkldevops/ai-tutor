@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { AnswerFeedback, AnswerSaved } from "#/components/answer-feedback";
 import { moveChoiceFocus } from "#/components/choice-focus";
 import { ConceptMotion } from "#/components/concept-motion";
@@ -8,6 +8,7 @@ import { DigitSlide } from "#/components/digit-slide";
 import { ExplanationStepper } from "#/components/explanation-stepper";
 import { FlightPlan } from "#/components/flight-plan";
 import { ErrorBox, useAction } from "#/components/form";
+import { sendLearningEvent } from "#/components/learning-events";
 import { flightStep } from "#/components/learning-map";
 import { answerFormat, LessonSummary, PHASE_SUPPORT } from "#/components/lesson-support";
 import { BLANK, numberLineFor } from "#/components/missing-number";
@@ -80,6 +81,34 @@ function LessonPage() {
 	const readResponseMs = useResponseTimer(view.item && !gate && !saved ? spokenKey : null);
 	const lastSpoken = useRef<string | null>(null);
 	const lastHint = useRef<string | null>(null);
+
+	const exitSent = useRef(false);
+	const exitState = useRef({ sessionId: session.sessionId, phase: view.phase });
+	exitState.current = { sessionId: session.sessionId, phase: view.phase };
+	const sendExit = useCallback(() => {
+		const { sessionId, phase } = exitState.current;
+		if (exitSent.current || phase === "complete") return;
+		exitSent.current = true;
+		sendLearningEvent({ sessionId, name: "lesson_exit" }, { beacon: true });
+	}, []);
+	useEffect(() => {
+		const onShow = (event: PageTransitionEvent) => {
+			if (event.persisted) exitSent.current = false;
+		};
+		window.addEventListener("pagehide", sendExit);
+		window.addEventListener("pageshow", onShow);
+		return () => {
+			window.removeEventListener("pagehide", sendExit);
+			window.removeEventListener("pageshow", onShow);
+		};
+	}, [sendExit]);
+	const replayed = (item: "question" | "feedback") =>
+		sendLearningEvent({ sessionId: session.sessionId, name: "audio_replayed", item });
+	const chatOpened = () => sendLearningEvent({ sessionId: session.sessionId, name: "chat_opened" });
+	const feedbackShownAt = useRef<number | null>(null);
+	useEffect(() => {
+		feedbackShownAt.current = gate && !gate.correct ? performance.now() : null;
+	}, [gate]);
 
 	const navigate = useNavigate();
 	const landing = session.timeUp && view.phase !== "complete" && !gate && !saved;
@@ -166,6 +195,7 @@ function LessonPage() {
 						onClick={(event) => {
 							if (act.pending) event.preventDefault();
 							else {
+								sendExit();
 								speaker.stop();
 								listener.stop();
 							}
@@ -182,7 +212,14 @@ function LessonPage() {
 					<div className="flex flex-wrap items-center justify-between gap-3" data-testid="lesson-header-extras">
 						{STREAK_PHASES.has(view.phase) ? <FocusStreakBar current={session.streak.current} /> : <span />}
 						{quiet && view.phase !== "complete" && chatAvailable && (
-							<AskNovaPill open={novaOpen} controls={novaPanelId} onToggle={() => setNovaOpen(!novaOpen)} />
+							<AskNovaPill
+								open={novaOpen}
+								controls={novaPanelId}
+								onToggle={() => {
+									if (!novaOpen) chatOpened();
+									setNovaOpen(!novaOpen);
+								}}
+							/>
 						)}
 						{quiet && view.phase !== "complete" && !chatAvailable && (
 							<span className="chip" data-testid="nova-quiet-chip">
@@ -241,6 +278,14 @@ function LessonPage() {
 						key={spokenKey}
 						feedback={gate}
 						onNext={() => {
+							const shownAt = feedbackShownAt.current;
+							if (!gate.correct && shownAt !== null) {
+								sendLearningEvent({
+									sessionId: session.sessionId,
+									name: "feedback_viewed",
+									value: performance.now() - shownAt,
+								});
+							}
 							setGate(null);
 							setTutorText(null);
 						}}
@@ -260,9 +305,10 @@ function LessonPage() {
 									<button
 										type="button"
 										className="link min-h-11"
-										onClick={() =>
-											speaker.speak([gate.message, gate.workedSolution, tutorText].filter(Boolean).join(" "))
-										}
+										onClick={() => {
+											replayed("feedback");
+											speaker.speak([gate.message, gate.workedSolution, tutorText].filter(Boolean).join(" "));
+										}}
 									>
 										Hear it again
 									</button>
@@ -290,7 +336,14 @@ function LessonPage() {
 						onStep={quiet ? () => undefined : speaker.speak}
 						onReady={() => void act.run({ action: "continue" })}
 						readyPending={act.pending}
-						onHear={speaker.supported ? (text) => speaker.speak([text, tutorText ?? ""].join(" ")) : undefined}
+						onHear={
+							speaker.supported
+								? (text) => {
+										replayed("question");
+										speaker.speak([text, tutorText ?? ""].join(" "));
+									}
+								: undefined
+						}
 						extras={
 							<button type="button" className="link min-h-11" disabled={tutor.pending} onClick={() => void tutor.run()}>
 								{tutor.pending ? "Thinking…" : "Explain it another way"}
@@ -379,6 +432,7 @@ function LessonPage() {
 								listener={listener}
 								heard={heard}
 								typed={!view.item.choices && view.item.type !== "digit_slide"}
+								onReplay={() => replayed("question")}
 							/>
 						)}
 						{view.canHint && (
@@ -413,7 +467,12 @@ function LessonPage() {
 				)}
 
 				{chatAvailable && !quiet && (
-					<TutorChat key={`chat:${session.sessionId}`} sessionId={session.sessionId} question={view.item?.prompt} />
+					<TutorChat
+						key={`chat:${session.sessionId}`}
+						sessionId={session.sessionId}
+						question={view.item?.prompt}
+						onOpen={chatOpened}
+					/>
 				)}
 				{quiet && (
 					<div id={novaPanelId} hidden={!(chatAvailable && novaOpen)}>
@@ -527,12 +586,14 @@ function VoiceControls({
 	listener,
 	heard,
 	typed,
+	onReplay,
 }: {
 	item: { prompt: string; choices?: string[] | null };
 	speaker: ReturnType<typeof useSpeaker>;
 	listener: ReturnType<typeof useListener>;
 	heard: { said: string; number: string | null } | null;
 	typed: boolean;
+	onReplay: () => void;
 }) {
 	const { status } = listener;
 	return (
@@ -543,7 +604,10 @@ function VoiceControls({
 						type="button"
 						className="btn-secondary"
 						data-testid="hear-again"
-						onClick={() => speaker.speak(questionSpeech(item))}
+						onClick={() => {
+							onReplay();
+							speaker.speak(questionSpeech(item));
+						}}
 					>
 						Hear it again
 					</button>

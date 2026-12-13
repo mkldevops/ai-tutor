@@ -1,3 +1,4 @@
+import type { LearningEventName } from "#/domain/learning-events";
 import type {
 	AttemptMode,
 	CompetencyStatus,
@@ -177,6 +178,17 @@ export type SessionMessageRecord = BaseRecord & {
 	expiresAt: string;
 };
 
+export type LearningEventRecord = BaseRecord & {
+	familyId: string;
+	studentId: string;
+	sessionId: string | null;
+	objectiveCode: string | null;
+	templateKey: string | null;
+	phase: string | null;
+	name: LearningEventName;
+	value: number | null;
+};
+
 export type TableMap = {
 	families: FamilyRecord;
 	family_members: FamilyMemberRecord;
@@ -193,6 +205,7 @@ export type TableMap = {
 	ingestion_jobs: IngestionJobRecord;
 	worksheet_checks: WorksheetCheckRecord;
 	session_messages: SessionMessageRecord;
+	learning_events: LearningEventRecord;
 };
 export type TableName = keyof TableMap;
 

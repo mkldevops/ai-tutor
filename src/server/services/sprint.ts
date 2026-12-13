@@ -19,6 +19,7 @@ import { takeTestSeed } from "../test-seed";
 import { itemAttemptFields, responseTimeFields } from "./attempts";
 import { AppError } from "./errors";
 import { type Actor, audit, requireStudent } from "./family";
+import { learningEvent, recordLearningEvent } from "./learning-events";
 import { missionTimeBox } from "./mission";
 
 type Deps = { store: DataStore; now?: () => Date };
@@ -110,6 +111,10 @@ export async function startSprint(deps: Deps, actor: Actor, studentId: string): 
 	};
 	await store.students.update(student.id, { preferences: { ...student.preferences, sprint: run } });
 	await audit(store, actor, "sprint.start", `students/${student.id}`, { runId: run.runId });
+	await recordLearningEvent(
+		store,
+		learningEvent({ familyId: student.familyId, studentId: student.id }, "sprint_started"),
+	);
 	return view(run, [], codes, bestOf(student), now);
 }
 

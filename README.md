@@ -81,6 +81,7 @@ All variables are server-only; nothing is exposed to the browser. See [.env.exam
 | `RETENTION_AUDIT_LOG_DAYS` | `400` | Audit log retention (minimum 30). |
 | `RETENTION_EVIDENCE_DAYS` | `0` | Mastery evidence retention. `0` keeps it forever; otherwise at least 365. |
 | `RETENTION_SESSION_MESSAGES_DAYS` | `30` | Nova chat messages (`session_messages`) older than this are hidden and pruned on the next chat write, and deleted by the purge task (1–365). |
+| `RETENTION_LEARNING_EVENTS_DAYS` | `400` | Learning events (`learning_events`: exits, hints, replays, Nova opens) older than this are deleted by the purge task (1–3650). |
 
 ### Local self-hosted Appwrite
 
