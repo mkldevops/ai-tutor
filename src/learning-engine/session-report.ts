@@ -71,10 +71,11 @@ export type SessionDay = {
 export type PhaseScores = { [K in EvidenceMode]: Score | null };
 
 export type StepReport = {
-	sessionId: string;
+	key: string;
 	code: string;
 	title: string;
 	kind: SessionKind;
+	sessions: number;
 	finished: boolean;
 	phases: PhaseScores;
 	hints: number;
@@ -195,27 +196,36 @@ function dayAttempts(day: SessionDay) {
 	return byTime(day.attempts.filter((a) => ids.has(a.sessionId) && onDay(a.createdAt, day.day)));
 }
 
+/** One row per step and kind: a day's lesson, review and extra practice on the same step stay apart. */
 function stepsOf(day: SessionDay, attempts: readonly ReportAttempt[]): StepReport[] {
+	const kindOf = new Map(day.sessions.map((s) => [s.id, s]));
+	const groups = new Map<string, { code: string; kind: SessionKind; ids: Set<string>; own: ReportAttempt[] }>();
+	for (const a of attempts) {
+		const session = kindOf.get(a.sessionId);
+		if (!session) continue;
+		const key = `${session.objectiveCode}:${session.kind}`;
+		const group = groups.get(key) ?? { code: session.objectiveCode, kind: session.kind, ids: new Set(), own: [] };
+		group.ids.add(session.id);
+		group.own.push(a);
+		groups.set(key, group);
+	}
 	const changesUsed = new Set<string>();
-	return day.sessions
-		.map((s) => ({ s, own: attempts.filter((a) => a.sessionId === s.id) }))
-		.filter(({ own }) => own.length > 0)
-		.sort((a, b) => (a.own[0] as ReportAttempt).createdAt.localeCompare((b.own[0] as ReportAttempt).createdAt))
-		.map(({ s, own }) => {
-			const status = changesUsed.has(s.objectiveCode) ? null : statusOf(day.statusChanges, s.objectiveCode);
-			changesUsed.add(s.objectiveCode);
-			return {
-				sessionId: s.id,
-				code: s.objectiveCode,
-				title: titleOf(s.objectiveCode),
-				kind: s.kind,
-				finished: s.completedAt !== null,
-				phases: phaseScores(own),
-				hints: own.reduce((n, a) => n + a.hintsUsed, 0),
-				medianResponseMs: median(timed(own)),
-				status,
-			};
-		});
+	return [...groups].map(([key, g]) => {
+		const status = changesUsed.has(g.code) ? null : statusOf(day.statusChanges, g.code);
+		changesUsed.add(g.code);
+		return {
+			key,
+			code: g.code,
+			title: titleOf(g.code),
+			kind: g.kind,
+			sessions: g.ids.size,
+			finished: [...g.ids].every((id) => kindOf.get(id)?.completedAt !== null),
+			phases: phaseScores(g.own),
+			hints: g.own.reduce((n, a) => n + a.hintsUsed, 0),
+			medianResponseMs: median(timed(g.own)),
+			status,
+		};
+	});
 }
 
 type PatternCount = { count: number; objectives: Set<string>; example: ReportAttempt | null };

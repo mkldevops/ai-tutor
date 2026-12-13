@@ -7,6 +7,7 @@ import {
 	fatigueLines,
 	feelingLine,
 	formatDay,
+	kindLabel,
 	mistakeLine,
 	novaLine,
 	phaseLines,
@@ -54,9 +55,11 @@ describe("session report lines", () => {
 			["accuracy", true],
 			["speed", true],
 		]);
-		expect(fatigue[0]?.text).toBe("1 h 29 min of active practice against a 15 min daily limit.");
+		expect(fatigue[0]?.text).toBe(
+			"1 h 34 min of active practice, extra practice included, against a 15 min mission limit.",
+		);
 		expect(fatigue[1]?.text).toBe(
-			"Accuracy fell in the last third of the answers: 22 of 45 right, against 40 of 45 right in the first third.",
+			"Accuracy fell in the last third of the answers: 19 of 36 right, against 29 of 36 right in the first third.",
 		);
 		expect(confidenceLine(r.confidence[0] as never)).toBe(
 			"Rated 5 of 5 after the review (1 before); 1 of 4 right in the review. The rating is well above the result.",
@@ -66,7 +69,19 @@ describe("session report lines", () => {
 			"Opened the chat with Nova 2 times · Coach mode on · left a lesson before the end 1 time.",
 		);
 		expect(versionLine(r.versions, r.sinceLast)).toBe("App version f6e5d4c3b2a1; on Fri 11 Dec it was a1b2c3d4e5f6.");
-		expect(stepDetailLine(r.steps[0] as never)).toBe("6 hints · typical answer 8 s · Emerging → Developing.");
+		expect(stepDetailLine(r.steps[0] as never)).toBe("No hints · typical answer 8 s · Emerging → Developing.");
+	});
+
+	it("labels extra practice rounds and repeated sessions", () => {
+		const r = sessionReport(december12(), december11());
+		expect(r.steps.map(kindLabel)).toEqual([
+			"Lesson",
+			"Review",
+			"Lesson",
+			"Extra practice, 6 rounds",
+			"Extra practice, 9 rounds",
+		]);
+		expect(stepDetailLine(r.steps[4] as never)).toBe("18 hints · typical answer 21 s.");
 	});
 
 	it("words a gone pattern against the previous day", () => {

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentItem } from "#/learning-engine/lesson";
+import type { SessionDay } from "#/learning-engine/session-report";
+import { december11, december12 } from "#/learning-engine/session-report-fixtures";
 import { createMemoryStore } from "../store/memory-store";
 import type { DataStore } from "../store/types";
 import { type Actor, createFamilyForUser, createStudent, setNovaMode } from "./family";
@@ -53,6 +55,68 @@ async function seededDay(store: DataStore, actor: Actor, studentId: string) {
 			response: `${i + 1}`,
 			correct: true,
 			hintsUsed: 0,
+		});
+	}
+}
+
+/** Writes a pure-report fixture day as stored rows, each at its own time. */
+async function seedFixture(store: DataStore, actor: Actor, studentId: string, day: SessionDay) {
+	const state = (await store.learning_sessions.listAll({}))[0]?.state;
+	const ids = new Map<string, string>();
+	for (const s of day.sessions) {
+		vi.setSystemTime(new Date(s.createdAt));
+		const row = await store.learning_sessions.create({
+			familyId: actor.familyId,
+			studentId,
+			objectiveCode: s.objectiveCode,
+			kind: s.kind,
+			phase: "complete",
+			state: state as NonNullable<typeof state>,
+			completedAt: null,
+			confidence: s.confidence ?? null,
+			appVersion: s.appVersion,
+		});
+		ids.set(s.id, row.id);
+	}
+	for (const a of day.attempts) {
+		vi.setSystemTime(new Date(a.createdAt));
+		const { createdAt: _, sessionId, ...rest } = a;
+		await store.assessment_attempts.create({
+			...rest,
+			familyId: actor.familyId,
+			studentId,
+			sessionId: ids.get(sessionId) as string,
+		});
+	}
+	for (const s of day.sessions) {
+		vi.setSystemTime(new Date(s.updatedAt));
+		await store.learning_sessions.update(ids.get(s.id) as string, { completedAt: s.updatedAt });
+	}
+	for (const e of day.events) {
+		vi.setSystemTime(new Date(e.createdAt));
+		const sessionId = e.sessionId ? (ids.get(e.sessionId) ?? null) : null;
+		await store.learning_events.create({
+			familyId: actor.familyId,
+			studentId,
+			sessionId,
+			objectiveCode: null,
+			templateKey: null,
+			phase: null,
+			name: e.name,
+			value: e.name === "lesson_exit" ? 3 : null,
+		});
+	}
+	for (const c of day.statusChanges) {
+		vi.setSystemTime(new Date(c.createdAt));
+		await store.mastery_events.create({
+			familyId: actor.familyId,
+			studentId,
+			objectiveCode: c.objectiveCode,
+			fromStatus: c.fromStatus,
+			toStatus: c.toStatus,
+			actor: "system",
+			actorUserId: null,
+			reason: "fixture",
 		});
 	}
 }
@@ -120,9 +184,9 @@ describe("getSessionReport", () => {
 		expect(report?.versions).toEqual(["dev"]);
 	});
 
-	it("leaves sprint rows and extra practice out", async () => {
+	it("counts extra practice and leaves sprint rows out", async () => {
 		const sessionId = await lesson(store, alice, sam);
-		const before = (await getSessionReport({ store }, alice, sam)).report?.answers;
+		const before = (await getSessionReport({ store }, alice, sam)).report?.answers ?? 0;
 		await store.assessment_attempts.create({
 			familyId: alice.familyId,
 			studentId: sam,
@@ -136,10 +200,60 @@ describe("getSessionReport", () => {
 			correct: false,
 			hintsUsed: 0,
 		});
-		await startSession({ store }, alice, { studentId: sam, objectiveCode: CODE, kind: "extra" });
+		expect((await getSessionReport({ store }, alice, sam)).report?.answers).toBe(before);
+
+		let extra = await startSession({ store }, alice, { studentId: sam, objectiveCode: CODE, kind: "extra" });
+		while (extra.view.phase !== "complete") {
+			const session = await store.learning_sessions.get(extra.sessionId);
+			const item = currentItem(session?.state as NonNullable<typeof session>["state"]);
+			extra = await answerSession({ store }, alice, extra.sessionId, item?.answer ?? "");
+		}
 		const page = await getSessionReport({ store }, alice, sam);
-		expect(page.report?.answers).toBe(before);
-		expect(page.report?.steps).toHaveLength(1);
+		expect(page.report?.answers).toBe(before + 5);
+		expect(page.report?.steps.map((s) => [s.code, s.kind])).toEqual([
+			[CODE, "lesson"],
+			[CODE, "extra"],
+		]);
+	});
+
+	it("drops the oldest listed day when the history window is cut", async () => {
+		await lesson(store, alice, sam, 2);
+		vi.setSystemTime(Date.now() + 2 * DAY);
+		await seededDay(store, alice, sam);
+		const page = await getSessionReport({ store, maxRows: 10 }, alice, sam);
+		expect(page.truncated).toBe(true);
+		expect(page.days).toEqual(["2026-12-14"]);
+		expect(page.report?.sinceLast).toBeNull();
+	});
+
+	it("flags the four 12 December patterns from stored rows", async () => {
+		const yuki = (
+			await createStudent(store, alice, {
+				displayName: "Yuki",
+				yearGroup: 5,
+				preferences: learner.preferences,
+			})
+		).id;
+		await seedFixture(store, alice, yuki, december11());
+		await seedFixture(store, alice, yuki, december12());
+		vi.setSystemTime(new Date("2026-12-12T15:05:00.000Z"));
+		await recordMissionFeeling(store, alice, { studentId: yuki, value: 3 }, new Date());
+
+		const page = await getSessionReport({ store }, alice, yuki, "2026-12-12");
+		const r = page.report;
+		expect(page.days).toEqual(["2026-12-12", "2026-12-11"]);
+		expect(r?.mistakes.map((m) => [m.pattern, m.trend])).toEqual([
+			["rounding.kept_tail", "persisting"],
+			["powers10.wrong_direction", "new"],
+		]);
+		expect(r?.fatigue).toMatchObject({ accuracyDropped: true, slowedDown: true, overLimit: true });
+		expect(r?.confidence).toEqual([expect.objectContaining({ code: "MA-Y5-PV-DIGIT-VALUE", gap: "over" })]);
+		expect(r?.feeling).toBe(3);
+		expect(r?.nova.chatOpened).toBe(2);
+		expect(r?.lessonExits).toBe(1);
+		expect(r?.sinceLast).toMatchObject({ day: "2026-12-11", versionChanged: true });
+
+		await expect(getSessionReport({ store }, bob, yuki, "2026-12-12")).rejects.toMatchObject({ code: "not_found" });
 	});
 
 	it("lists previous days and compares with the last day that has evidence", async () => {

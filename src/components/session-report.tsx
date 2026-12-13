@@ -55,6 +55,12 @@ export function phaseLines(step: StepReport): { mode: EvidenceMode; label: strin
 	});
 }
 
+export function kindLabel(step: Pick<StepReport, "kind" | "sessions">): string {
+	if (step.kind === "extra") return `Extra practice${step.sessions > 1 ? `, ${step.sessions} rounds` : ""}`;
+	const label = step.kind === "review" ? "Review" : "Lesson";
+	return step.sessions > 1 ? `${label}, ${step.sessions} sessions` : label;
+}
+
 export function stepDetailLine(step: StepReport): string {
 	const parts = [step.hints === 0 ? "No hints" : plural(step.hints, "hint")];
 	const median = durationText(step.medianResponseMs);
@@ -67,7 +73,7 @@ export function stepDetailLine(step: StepReport): string {
 export const MISTAKE_LABELS: Record<MistakePattern, string> = {
 	"rounding.kept_tail": "Rounding: the right digit is rounded, but the digits after it are kept",
 	"rounding.kept_number": "Rounding: the number is written back unchanged",
-	"powers10.wrong_direction": "× and ÷ by 10, 100, 1,000: digits moved the wrong way",
+	"powers10.wrong_direction": "× and ÷ by 10, 100, 1,000: the answer went the wrong way",
 	"powers10.too_far": "× and ÷ by 10, 100, 1,000: digits moved too many places",
 	"powers10.not_far_enough": "× and ÷ by 10, 100, 1,000: digits moved too few places",
 	"powers10.not_moved": "× and ÷ by 10, 100, 1,000: digits not moved",
@@ -99,7 +105,7 @@ export function fatigueLines(f: FatigueReport): { key: string; text: string; fla
 	if (active) {
 		lines.push({
 			key: "time",
-			text: `${active} of active practice against a ${f.limitMinutes} min daily limit.`,
+			text: `${active} of active practice, extra practice included, against a ${f.limitMinutes} min mission limit.`,
 			flagged: f.overLimit,
 		});
 	}
@@ -202,17 +208,16 @@ export function SessionReportView({ report: r, name }: { report: SessionReport; 
 	return (
 		<div className="space-y-4" data-testid="session-report" data-day={r.day}>
 			<p className="text-ink-soft" data-testid="session-summary">
-				{scoreText(r.accuracy) ?? "No answers recorded"} across {plural(r.steps.length, "step")}.
-				{feeling && ` ${feeling}`}
+				{scoreText(r.accuracy) ?? "No answers recorded"} across{" "}
+				{plural(new Set(r.steps.map((s) => s.code)).size, "step")}.{feeling && ` ${feeling}`}
 			</p>
 
 			<Card id="session-steps" title="Steps practised">
 				<ul className="divide-y divide-line">
 					{r.steps.map((s) => (
-						<li key={s.sessionId} className="space-y-1 py-3" data-testid={`session-step-${s.code}`}>
+						<li key={s.key} className="space-y-1 py-3" data-testid={`session-step-${s.code}-${s.kind}`}>
 							<p className="font-semibold">
-								{s.title}{" "}
-								<span className="text-sm font-normal text-ink-mute">· {s.kind === "review" ? "Review" : "Lesson"}</span>
+								{s.title} <span className="text-sm font-normal text-ink-mute">· {kindLabel(s)}</span>
 							</p>
 							<ul className="flex flex-wrap gap-x-4 text-sm" aria-label="Scores by phase">
 								{phaseLines(s).map((p) => (
@@ -307,7 +312,7 @@ export function SessionReportView({ report: r, name }: { report: SessionReport; 
 				</div>
 			)}
 			<p className="text-xs text-ink-mute">
-				Mission steps only, by UTC day. Extra practice and the bonus sprint are not counted. {name}'s report is visible
+				One report per UTC day, extra practice included. The bonus sprint is not counted. {name}'s report is visible
 				only in this family's parent area.
 			</p>
 		</div>

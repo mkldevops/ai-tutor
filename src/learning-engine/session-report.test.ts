@@ -54,23 +54,26 @@ describe("attemptMistake", () => {
 describe("sessionReport on the 12 December pattern", () => {
 	const report = sessionReport(december12(), december11());
 
-	it("reports each step with phase scores, hints, median time and status change", () => {
-		expect(report.steps.map((s) => [s.code, s.kind])).toEqual([
-			[ROUND, "lesson"],
-			[POWERS, "lesson"],
-			[DIGIT_VALUE, "review"],
+	it("reports each step and kind with phase scores, hints, median time and status change", () => {
+		expect(report.steps.map((s) => [s.code, s.kind, s.sessions])).toEqual([
+			[ROUND, "lesson", 1],
+			[DIGIT_VALUE, "review", 1],
+			[POWERS, "lesson", 1],
+			[ROUND, "extra", 6],
+			[POWERS, "extra", 9],
 		]);
 		const round = report.steps[0];
 		expect(round?.phases).toEqual({
 			diagnostic: { right: 3, total: 4 },
-			guided: { right: 9, total: 10 },
-			independent: { right: 42, total: 46 },
+			guided: { right: 5, total: 5 },
+			independent: { right: 5, total: 6 },
 			review: null,
 		});
-		expect(round?.hints).toBe(6);
 		expect(round?.medianResponseMs).toBe(8000);
 		expect(round?.status).toEqual({ from: "emerging", to: "developing" });
-		expect(report.steps[2]?.phases.review).toEqual({ right: 1, total: 4 });
+		expect(report.steps[1]?.phases.review).toEqual({ right: 1, total: 4 });
+		expect(report.steps[4]).toMatchObject({ hints: 18, medianResponseMs: 21000, status: null });
+		expect(report.steps[4]?.phases.guided).toEqual({ right: 27, total: 45 });
 	});
 
 	it("flags kept-tail rounding as persisting and wrong-direction ×10 as new", () => {
@@ -94,13 +97,13 @@ describe("sessionReport on the 12 December pattern", () => {
 
 	it("flags accuracy falling and answers slowing in the last third of a session far past the limit", () => {
 		const { fatigue } = report;
-		expect(fatigue.answers).toBe(135);
-		expect(fatigue.first?.score).toEqual({ right: 40, total: 45 });
-		expect(fatigue.last?.score).toEqual({ right: 22, total: 45 });
+		expect(fatigue.answers).toBe(109);
+		expect(fatigue.first?.score).toEqual({ right: 29, total: 36 });
+		expect(fatigue.last?.score).toEqual({ right: 19, total: 36 });
 		expect(fatigue.first?.medianResponseMs).toBe(8000);
 		expect(fatigue.last?.medianResponseMs).toBe(21000);
 		expect(fatigue).toMatchObject({ accuracyDropped: true, slowedDown: true, overLimit: true, limitMinutes: 15 });
-		expect(Math.round(fatigue.activeMs / 60_000)).toBe(89);
+		expect(Math.round(fatigue.activeMs / 60_000)).toBe(94);
 	});
 
 	it("flags a review rated 5 after 1 / 4 right", () => {
@@ -118,9 +121,10 @@ describe("sessionReport on the 12 December pattern", () => {
 			day: "2026-12-11",
 			versions: ["a1b2c3d4e5f6"],
 			versionChanged: true,
-			accuracy: { previous: { right: 18, total: 20 } },
+			accuracy: { today: { right: 80, total: 109 }, previous: { right: 23, total: 25 } },
 		});
-		expect(report.sinceLast?.worse.map((s) => s.code)).toEqual([]);
+		expect(report.sinceLast?.worse).toEqual([]);
+		expect(report.sinceLast?.improved).toEqual([]);
 	});
 });
 
@@ -131,7 +135,7 @@ describe("sessionReport since the last session", () => {
 			["rounding.kept_tail", "persisting", 1, 6],
 			["powers10.wrong_direction", "gone", 0, 3],
 		]);
-		expect(report.fatigue).toMatchObject({ accuracyDropped: false, slowedDown: false, overLimit: true });
+		expect(report.fatigue).toMatchObject({ accuracyDropped: false, slowedDown: false, overLimit: false });
 		expect(report.sinceLast?.versionChanged).toBe(false);
 		expect(report.sinceLast?.improved.map((s) => s.code)).toEqual([POWERS]);
 		expect(report.confidence).toEqual([]);

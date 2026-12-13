@@ -6,10 +6,10 @@ import { versionOf } from "../app-version";
 import type { DataStore, LearningSessionRecord } from "../store/types";
 import { latestEvidence } from "./evidence";
 import { type Actor, requireStudent } from "./family";
-import { ACTIVITY_ATTEMPT_WINDOW, ACTIVITY_SESSION_WINDOW } from "./mission";
+import { OUTCOMES_MAX_ROWS } from "./longitudinal";
 import { programmeSettingsOf } from "./programme-settings";
 
-type Deps = { store: DataStore; now?: () => Date };
+type Deps = { store: DataStore; maxRows?: number };
 
 export const REPORT_DAYS = 14;
 const MODE_HISTORY = 50;
@@ -70,7 +70,7 @@ async function sessionDay(
 	};
 }
 
-/** One report per learner per UTC day of mission practice; extra practice and sprint rows are left out. */
+/** One report per learner per UTC day, extra practice included; sprint rows are never evidence, so they stay out. */
 export async function getSessionReport(
 	deps: Deps,
 	actor: Actor,
@@ -80,11 +80,12 @@ export async function getSessionReport(
 	const { store } = deps;
 	const student = await requireStudent(store, actor, studentId);
 	const scope = { studentId: student.id, familyId: actor.familyId };
+	const max = deps.maxRows ?? OUTCOMES_MAX_ROWS;
 	const [sessions, evidence] = await Promise.all([
-		store.learning_sessions.listLatest(scope, ACTIVITY_SESSION_WINDOW),
-		latestEvidence(store, scope, ACTIVITY_ATTEMPT_WINDOW),
+		store.learning_sessions.listLatest(scope, max),
+		latestEvidence(store, scope, max),
 	]);
-	const course = new Map(sessions.rows.filter((s) => s.kind !== "extra").map((s) => [s.id, s]));
+	const course = new Map(sessions.rows.map((s) => [s.id, s]));
 	const evidenceDays = new Map<string, Set<string>>();
 	for (const a of evidence.rows) {
 		if (!course.has(a.sessionId)) continue;
@@ -93,18 +94,18 @@ export async function getSessionReport(
 		ids.add(a.sessionId);
 		evidenceDays.set(day, ids);
 	}
-	const days = [...evidenceDays.keys()].sort().reverse().slice(0, REPORT_DAYS);
+	const truncated = sessions.truncated || evidence.truncated;
+	const known = [...evidenceDays.keys()].sort().reverse();
+	if (truncated && known.length > 1) evidenceDays.delete(known.pop() as string);
+	const days = known.slice(0, REPORT_DAYS);
 	const page = {
 		student: { id: student.id, displayName: student.displayName, yearGroup: student.yearGroup },
 		days,
-		truncated: sessions.truncated || evidence.truncated,
+		truncated,
 	};
 	const day = requestedDay && days.includes(requestedDay) ? requestedDay : days[0];
 	if (!day) return { ...page, report: null };
-	const previousDay = [...evidenceDays.keys()]
-		.sort()
-		.reverse()
-		.find((d) => d < day);
+	const previousDay = known.find((d) => d < day);
 
 	const [feelings, modes, statuses] = await Promise.all([
 		store.learning_events.listLatest({ studentId: student.id, name: "mission_feeling" }, FEELING_HISTORY),

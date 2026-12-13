@@ -24,7 +24,7 @@ test("after a lesson the session report shows the step and its scores", async ({
 
 	await page.getByRole("link", { name: "Progress", exact: true }).click();
 	await page.getByTestId("session-report-link").getByRole("link", { name: "Session report" }).click();
-	const step = page.getByTestId(`session-step-${STEP}`);
+	const step = page.getByTestId(`session-step-${STEP}-lesson`);
 	await expect(step).toBeVisible();
 	await expect(step.getByTestId("phase-guided")).toContainText(/With help \d+ of \d+ right/);
 	await expect(step.getByTestId("phase-independent")).toContainText(/On their own (\d+) of \1 right/);
