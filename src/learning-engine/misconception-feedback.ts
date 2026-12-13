@@ -42,6 +42,49 @@ export function keptRoundingTail(attempt: {
 	return { value, unit, given, expected, higherRight };
 }
 
+const PLACE_NAMES: Record<number, string> = { ...ROUNDING_PLACES, 1000000: "millions" };
+
+/**
+ * The answer rounds up, but the child wrote the number cut off at the rounding place, e.g. 341,986 to the nearest
+ * 100 → 341,900. With a 9 in the rounding place the carry ripples left; the child may then cut one place lower,
+ * e.g. 997,082 to the nearest 10,000 → 997,000.
+ */
+export type NoCarry = { value: number; unit: number; given: number; expected: number; ripple: boolean };
+
+export function missedRoundingCarry(attempt: {
+	objectiveCode: string;
+	prompt: string;
+	expected: string;
+	response: string;
+}): NoCarry | null {
+	const question = roundingQuestion(attempt.objectiveCode, attempt.prompt, attempt.expected);
+	const given = normaliseNumeric(attempt.response);
+	if (!question || given === null || given === question.expected) return null;
+	const { value, unit, expected } = question;
+	if (expected <= value) return null;
+	const ripple = Math.floor(value / unit) % 10 === 9;
+	const cut = (place: number) => Math.floor(value / place) * place;
+	const truncated = given === cut(unit) || (ripple && unit >= 100 && given === cut(unit / 10) && given !== value);
+	return truncated ? { value, unit, given, expected, ripple } : null;
+}
+
+/** The answer is a correct rounding, but to the place above or below the one asked, e.g. 56,456 to the nearest 10 → 56,500. */
+export type WrongPlace = { value: number; unit: number; given: number; expected: number; usedUnit: number };
+
+export function roundedToWrongPlace(attempt: {
+	objectiveCode: string;
+	prompt: string;
+	expected: string;
+	response: string;
+}): WrongPlace | null {
+	const question = roundingQuestion(attempt.objectiveCode, attempt.prompt, attempt.expected);
+	const given = normaliseNumeric(attempt.response);
+	if (!question || given === null || given === question.expected) return null;
+	const { value, unit, expected } = question;
+	const usedUnit = [unit * 10, unit / 10].find((u) => u >= 10 && PLACE_NAMES[u] && Math.round(value / u) * u === given);
+	return usedUnit ? { value, unit, given, expected, usedUnit } : null;
+}
+
 const columns = (n: number) => (n === 1 ? "one column" : `${n} columns`);
 
 /** How many columns the digits moved from `value` to `given` (positive = left), or null if they are not the same digits. */
@@ -113,6 +156,8 @@ function powersMistake(q: PowersQuestion, itemType: ItemType, given: number | nu
 export const MISTAKE_PATTERNS = [
 	"rounding.kept_tail",
 	"rounding.kept_number",
+	"rounding.no_carry",
+	"rounding.wrong_place",
 	"powers10.wrong_direction",
 	"powers10.too_far",
 	"powers10.not_far_enough",
@@ -151,10 +196,19 @@ export function attemptMistake(attempt: ClassifiedAttempt): MistakePattern | nul
 	if (attempt.correct) return null;
 	const kept = keptRoundingTail(attempt);
 	if (kept) return kept.higherRight ? "rounding.kept_tail" : "rounding.kept_number";
+	if (missedRoundingCarry(attempt)) return "rounding.no_carry";
+	if (roundedToWrongPlace(attempt)) return "rounding.wrong_place";
 	const { itemType, text } = attemptEquation(attempt);
 	const q = powersQuestion(attempt.objectiveCode, itemType, text, attempt.expected);
 	const mistake = q ? powersMistake(q, itemType, normaliseNumeric(attempt.response)) : null;
 	return mistake ? `powers10.${mistake}` : null;
+}
+
+function noCarryMessage({ value, expected, ripple }: NoCarry, place: string): string {
+	const step = `${formatNumber(value)} → ${formatNumber(expected)}`;
+	return ripple
+		? `The 9 becomes 10, so carry 1 to the next column: ${step}.`
+		: `The digit after the ${place} digit is 5 or more, so the ${place} digit goes up by 1: ${step}.`;
 }
 
 /** Only used after a marked guided answer. These are observations, not diagnoses. */
@@ -167,7 +221,10 @@ export function misconceptionFeedback(item: Item, response: string): Support | n
 		const question = roundingQuestion(item.objectiveCode, item.prompt, item.answer);
 		if (!question) return null;
 		const { value, unit } = question;
-		const keptTail = keptRoundingTail({ ...item, expected: item.answer, response });
+		const attempt = { ...item, expected: item.answer, response };
+		const keptTail = keptRoundingTail(attempt);
+		const noCarry = keptTail ? null : missedRoundingCarry(attempt);
+		const wrongPlace = keptTail || noCarry ? null : roundedToWrongPlace(attempt);
 		const low = Math.floor(value / unit) * unit;
 		const high = low + unit;
 		const zeroCount = Math.log10(unit);
@@ -178,11 +235,15 @@ export function misconceptionFeedback(item: Item, response: string): Support | n
 			? `You rounded the right digit. Now every digit after the ${place} digit becomes 0, so ${formatNumber(keptTail.given)} becomes ${formatNumber(expected)}.`
 			: keptTail
 				? `You kept the number as it was. To round to the nearest ${formatNumber(unit)}, every digit after the ${place} digit becomes 0.`
-				: endingOnly
-					? "Keep the whole number, including the thousands. An ending on its own is not the rounded number."
-					: given !== null && given % unit !== 0
-						? `A number rounded to the nearest ${formatNumber(unit)} ends in ${zeroCount === 1 ? "a zero" : `${zeroCount} zeros`}. Keep the higher place values too.`
-						: "Find the two neighbouring numbers first, then choose the closer one.";
+				: noCarry
+					? noCarryMessage(noCarry, place as string)
+					: wrongPlace
+						? `The question asks for the nearest ${formatNumber(unit)}, so round at the ${place} digit. ${formatNumber(wrongPlace.given)} is ${formatNumber(value)} rounded to the nearest ${formatNumber(wrongPlace.usedUnit)}, at the ${PLACE_NAMES[wrongPlace.usedUnit]} digit.`
+						: endingOnly
+							? "Keep the whole number, including the thousands. An ending on its own is not the rounded number."
+							: given !== null && given % unit !== 0
+								? `A number rounded to the nearest ${formatNumber(unit)} ends in ${zeroCount === 1 ? "a zero" : `${zeroCount} zeros`}. Keep the higher place values too.`
+								: "Find the two neighbouring numbers first, then choose the closer one.";
 		return {
 			message,
 			workedSolution: `${formatNumber(value)} is between ${formatNumber(low)} and ${formatNumber(high)}. It is ${formatNumber(value - low)} away from ${formatNumber(low)} and ${formatNumber(high - value)} away from ${formatNumber(high)}. ${value - low === high - value ? "It is halfway, so round up." : `The closer number is ${formatNumber(expected)}.`} Write the whole rounded number: ${formatNumber(expected)}.`,

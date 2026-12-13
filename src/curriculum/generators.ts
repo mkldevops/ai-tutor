@@ -323,9 +323,23 @@ function roundTo(n: number, to: number): number {
 	return Math.round(n / to) * to;
 }
 
+/** Share of difficulty 2 and 3 rounding items that round a 9 up, so the carry ripples into the next column. */
+export const ROUND_CARRY_RATE = 0.25;
+
+/** Sets the rounding digit to 9 and the next digit to 5 or more, keeping every other digit of `n`. */
+function withRoundingCarry(rng: Rng, n: number, to: number): number {
+	const digit = (place: number) => Math.floor(n / place) % 10;
+	return n + (9 - digit(to)) * to + (int(rng, 5, 9) - digit(to / 10)) * (to / 10);
+}
+
 const y5Round: Generator = ({ rng, difficulty, type, id }) => {
 	const to = pick(rng, difficulty === 1 ? [10, 100] : difficulty === 2 ? [100, 1000, 10000] : [1000, 10000, 100000]);
-	const n = int(rng, difficulty === 1 ? 1001 : difficulty === 2 ? 10001 : 100001, difficulty === 1 ? 99999 : 999999);
+	const drawn = int(
+		rng,
+		difficulty === 1 ? 1001 : difficulty === 2 ? 10001 : 100001,
+		difficulty === 1 ? 99999 : 999999,
+	);
+	const n = difficulty > 1 && rng() < ROUND_CARRY_RATE ? withRoundingCarry(rng, drawn, to) : drawn;
 	const result = roundTo(n, to);
 	const nStr = formatNumber(n);
 	const toStr = formatNumber(to);

@@ -7,8 +7,10 @@ import {
 	december11,
 	december12,
 	december13,
+	december13Rounding,
 	KEPT_TAIL,
 	POWERS,
+	PROD_ROUNDING_SLIPS,
 	ROUND,
 	WRONG_WAY,
 } from "./session-report-fixtures";
@@ -43,6 +45,13 @@ describe("attemptMistake", () => {
 		expect(
 			attemptMistake(attempt("MA-Y4-FR-DIV10-100", { prompt: "7 ÷ 10 = ?", expected: "0.7", response: "7" })),
 		).toBe("powers10.decimal_point");
+	});
+
+	it("names the missed carry and the wrong place in the rounding answers seen in prod", () => {
+		for (const slip of PROD_ROUNDING_SLIPS.noCarry)
+			expect(attemptMistake(attempt(ROUND, slip))).toBe("rounding.no_carry");
+		for (const slip of PROD_ROUNDING_SLIPS.wrongPlace)
+			expect(attemptMistake(attempt(ROUND, slip))).toBe("rounding.wrong_place");
 	});
 
 	it("reads the generated ×/÷ word problems as equations", () => {
@@ -170,6 +179,18 @@ describe("sessionReport since the last session", () => {
 		};
 		const report = sessionReport(onlyRounding, december12());
 		expect(report.mistakes.map((m) => m.pattern)).toEqual(["rounding.kept_tail"]);
+	});
+});
+
+describe("sessionReport rounding slips", () => {
+	it("flags the missed carry and the wrong place modelled on 13 Dec, with the kept tail gone", () => {
+		const report = sessionReport(december13Rounding(), december12());
+		expect(report.mistakes.map((m) => [m.pattern, m.trend, m.today, m.previous])).toEqual([
+			["rounding.no_carry", "new", 3, 0],
+			["rounding.wrong_place", "new", 2, 0],
+			["rounding.kept_tail", "gone", 0, 6],
+		]);
+		expect(report.mistakes[0]?.example).toEqual({ prompt: "Round 341,986 to the nearest 100.", response: "341,900" });
 	});
 });
 
