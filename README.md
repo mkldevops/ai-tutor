@@ -122,7 +122,7 @@ GitHub app and serves https://ai-tutor.digital (and `www`). Runtime variables li
 Qdrant runs as the internal Coolify service `qdrant` (no public domain), reached at `http://qdrant-<uuid>:6333`.
 
 Sessions and sprint runs record the deployed commit (`appVersion`, short SHA). Coolify passes the commit as the
-`SOURCE_COMMIT` build arg only when **Include Source Commit in Build** is on (application → General → Build); the
+`SOURCE_COMMIT` build arg only when the application setting **Include Source Commit in Build** is on; the
 `Dockerfile` keeps it as a runtime `ENV`. Without it the app falls back to `APP_VERSION`, then `dev`. Rows written
 before this change have no version and read as `unknown`.
 
