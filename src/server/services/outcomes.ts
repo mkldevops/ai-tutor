@@ -1,4 +1,5 @@
 import { DEFAULT_POLICY } from "#/learning-engine/mastery";
+import { versionOf } from "../app-version";
 import type { AttemptRecord, LearningSessionRecord } from "../store/types";
 
 export type Calibration = "matches" | "over" | "under";
@@ -10,6 +11,7 @@ export type ConfidenceCheck = {
 	confidence: number;
 	accuracy: number;
 	calibration: Calibration;
+	appVersion: string;
 };
 
 export type LearningOutcomes = {
@@ -20,7 +22,8 @@ export type LearningOutcomes = {
 const SCORED_MODES = new Set(["independent", "review"]);
 const CALIBRATION_MARGIN_POINTS = 20;
 
-type SessionInput = Pick<LearningSessionRecord, "id" | "objectiveCode" | "kind" | "completedAt" | "confidence">;
+type SessionInput = Pick<LearningSessionRecord, "id" | "objectiveCode" | "kind" | "completedAt" | "confidence"> &
+	Partial<Pick<LearningSessionRecord, "appVersion">>;
 type AttemptInput = Pick<AttemptRecord, "sessionId" | "mode" | "correct">;
 
 function score(attempts: AttemptInput[]) {
@@ -60,6 +63,7 @@ export function learningOutcomes(
 				confidence,
 				accuracy,
 				calibration,
+				appVersion: versionOf(s),
 			},
 		];
 	});

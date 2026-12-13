@@ -121,6 +121,11 @@ GitHub app and serves https://ai-tutor.digital (and `www`). Runtime variables li
 `DATA_BACKEND=appwrite`, `APPWRITE_*`, `AI_*`, `KNOWLEDGE_*` and `QDRANT_*`. It tracks `main`.
 Qdrant runs as the internal Coolify service `qdrant` (no public domain), reached at `http://qdrant-<uuid>:6333`.
 
+Sessions and sprint runs record the deployed commit (`appVersion`, short SHA). Coolify passes the commit as the
+`SOURCE_COMMIT` build arg only when the application setting **Include Source Commit in Build** is on; the
+`Dockerfile` keeps it as a runtime `ENV`. Without it the app falls back to `APP_VERSION`, then `dev`. Rows written
+before this change have no version and read as `unknown`.
+
 `E2E_BASE_URL=<url> pnpm exec playwright test` runs the e2e against any running instance (no local server).
 
 ### Appwrite setup (any instance)

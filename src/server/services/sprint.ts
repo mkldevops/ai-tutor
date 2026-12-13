@@ -14,6 +14,7 @@ import {
 	sprintScore,
 	sprintSteps,
 } from "#/learning-engine/sprint";
+import { appVersion } from "../app-version";
 import type { AttemptRecord, DataStore, StudentRecord } from "../store/types";
 import { takeTestSeed } from "../test-seed";
 import { itemAttemptFields, responseTimeFields } from "./attempts";
@@ -108,6 +109,7 @@ export async function startSprint(deps: Deps, actor: Actor, studentId: string): 
 		startedAt: now.toISOString(),
 		seed: takeTestSeed() ?? randomUUID(),
 		bestBefore: bestOf(student),
+		appVersion: appVersion(),
 	};
 	await store.students.update(student.id, { preferences: { ...student.preferences, sprint: run } });
 	await audit(store, actor, "sprint.start", `students/${student.id}`, { runId: run.runId });

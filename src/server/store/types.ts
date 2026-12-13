@@ -37,6 +37,7 @@ export type LearningSessionRecord = BaseRecord & {
 	state: LessonState;
 	completedAt: string | null;
 	confidence?: Confidence | null;
+	appVersion?: string | null;
 };
 export type AttemptRecord = BaseRecord & {
 	familyId: string;

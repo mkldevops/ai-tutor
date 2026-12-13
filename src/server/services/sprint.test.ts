@@ -45,7 +45,10 @@ describe("bonus sprint", () => {
 		sam = (await createStudent(store, alice, { displayName: "Sam", yearGroup: 3, preferences: prefs })).id;
 	});
 
-	afterEach(() => vi.useRealTimers());
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllEnvs();
+	});
 
 	async function land() {
 		await placeAt(store, sam, SECOND);
@@ -100,8 +103,10 @@ describe("bonus sprint", () => {
 		const landed = await store.learning_events.listAll({ studentId: sam, name: "mission_landed" });
 		expect(landed).toHaveLength(1);
 		expect(landed[0]).toMatchObject({ familyId: alice.familyId, sessionId: null });
+		vi.stubEnv("SOURCE_COMMIT", "3014fec");
 		await startSprint(deps(), alice, sam);
 		await startSprint(deps(), alice, sam);
+		expect((await store.students.get(sam))?.preferences.sprint?.appVersion).toBe("3014fec");
 		const started = await store.learning_events.listAll({ studentId: sam, name: "sprint_started" });
 		expect(started).toHaveLength(1);
 		expect(started[0]).toMatchObject({ familyId: alice.familyId, value: null });

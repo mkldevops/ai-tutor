@@ -34,6 +34,7 @@ import { countFailedAssessments } from "#/learning-engine/programme";
 import { nextReviewDate } from "#/learning-engine/scheduling";
 import { evidenceAttempts } from "#/learning-engine/sprint";
 import { spentBeforeLastEvent, timeBox } from "#/learning-engine/time-box";
+import { appVersion, versionOf } from "../app-version";
 import type { CompetencyRecord, DataStore, LearningSessionRecord } from "../store/types";
 import { takeTestSeed } from "../test-seed";
 import { itemAttemptFields, responseTimeFields } from "./attempts";
@@ -224,6 +225,7 @@ export async function startSession(
 		phase: state.phase,
 		state,
 		completedAt: null,
+		appVersion: appVersion(),
 	});
 	await audit(store, actor, "session.start", `learning_sessions/${session.id}`, { kind: input.kind });
 	return respond(store, session, now);
@@ -546,6 +548,7 @@ export async function getStudentProgress(deps: Deps, actor: Actor, studentId: st
 				phase: s.phase,
 				completedAt: s.completedAt,
 				confidence: s.confidence ?? {},
+				appVersion: versionOf(s),
 				createdAt: s.createdAt,
 			})),
 		outcomes: learningOutcomes(
