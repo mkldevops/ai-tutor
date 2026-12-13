@@ -16,6 +16,7 @@ import {
 } from "#/learning-engine/sprint";
 import type { AttemptRecord, DataStore, StudentRecord } from "../store/types";
 import { takeTestSeed } from "../test-seed";
+import { itemAttemptFields } from "./attempts";
 import { AppError } from "./errors";
 import { type Actor, audit, requireStudent } from "./family";
 import { missionTimeBox } from "./mission";
@@ -143,9 +144,7 @@ export async function answerSprint(
 		objectiveCode: item.objectiveCode,
 		sessionId: run.runId,
 		mode: "sprint",
-		itemType: item.type,
-		prompt: item.prompt,
-		expected: item.answer,
+		...itemAttemptFields(item),
 		response: input.response,
 		correct,
 		hintsUsed: 0,

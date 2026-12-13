@@ -159,6 +159,7 @@ describe("worksheet photo checks", () => {
 		const attempts = await store.assessment_attempts.list({ studentId: sam });
 		expect(attempts).toHaveLength(6);
 		expect(attempts.every((a) => a.sessionId === res.id && a.mode === "guided" && a.correct)).toBe(true);
+		expect(attempts.every((a) => a.templateKey === undefined)).toBe(true);
 		const [comp] = await store.student_competencies.list({ studentId: sam, objectiveCode });
 		expect(comp?.status).toBe("developing");
 		const logs = await store.audit_logs.list({ action: "worksheet.review" });

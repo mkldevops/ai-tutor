@@ -49,6 +49,7 @@ export type AttemptRecord = BaseRecord & {
 	response: string;
 	correct: boolean;
 	hintsUsed: number;
+	templateKey?: string | null;
 };
 export type CompetencyRecord = BaseRecord & {
 	familyId: string;

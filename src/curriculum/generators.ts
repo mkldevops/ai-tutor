@@ -9,7 +9,12 @@ import { createRng, hashSeed, int, pick, type Rng, shuffle } from "./rng";
 export { createRng, formatNumber, hashSeed, type Rng };
 
 export type GenArgs = { rng: Rng; difficulty: 1 | 2 | 3; type: ItemType; id: string };
-export type Generator = (args: GenArgs) => Item;
+export type GeneratedItem = Omit<Item, "templateKey"> & { variant?: string };
+export type Generator = (args: GenArgs) => GeneratedItem;
+
+export function templateKeyOf(objectiveCode: string, type: ItemType, variant?: string): string {
+	return `${objectiveCode}:${type}${variant ? `.${variant}` : ""}`;
+}
 
 const y2AddSub: Generator = ({ rng, difficulty, type, id }) => {
 	const a = int(rng, 21, 78);
@@ -378,6 +383,7 @@ const y5Factors: Generator = ({ rng, difficulty, type, id }) => {
 		return {
 			...base,
 			type,
+			variant: "hcf",
 			prompt: `What is the largest number that is a factor of both ${a} and ${b}?`,
 			answer: String(g),
 			hint: `List the factors of ${a}, then find the biggest one that also divides ${b}.`,
@@ -447,6 +453,10 @@ const GENERATORS: Record<string, { gen: Generator; types: ItemType[] }> = {
 	...ENGLISH_GENERATORS,
 };
 
+export function generatorCodes(): string[] {
+	return Object.keys(GENERATORS);
+}
+
 export function hasGenerator(objectiveCode: string): boolean {
 	return objectiveCode in GENERATORS;
 }
@@ -464,7 +474,8 @@ export function generateItem(
 	const g = GENERATORS[objectiveCode];
 	if (!g) throw new Error(`No generator for ${objectiveCode}`);
 	const type = opts.type && g.types.includes(opts.type) ? opts.type : pick(opts.rng, g.types);
-	return g.gen({ rng: opts.rng, difficulty: opts.difficulty, type, id: opts.id });
+	const { variant, ...item } = g.gen({ rng: opts.rng, difficulty: opts.difficulty, type, id: opts.id });
+	return { ...item, templateKey: templateKeyOf(objectiveCode, item.type, variant) };
 }
 
 export function generateMixedSet(

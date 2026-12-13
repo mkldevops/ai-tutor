@@ -127,6 +127,7 @@ const y5RelativeClauses: Generator = ({ rng, difficulty, type, id }) => {
 		objectiveCode: "EN-Y5-GR-RELATIVE-CLAUSES",
 		type: mc ? "multiple_choice" : "written",
 		difficulty,
+		...(clause ? { variant: "clause" } : {}),
 		prompt,
 		...(mc
 			? {

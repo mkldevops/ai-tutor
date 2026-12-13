@@ -232,6 +232,7 @@ function digitValueGenerator(objectiveCode: string, lengthFor: (difficulty: 1 | 
 			return {
 				...base,
 				type,
+				variant: "largest",
 				prompt: "Which number is the largest?",
 				choices: choicesFor(
 					rng,
@@ -423,6 +424,7 @@ const y5Primes: Generator = ({ rng, difficulty, type, id }) => {
 		return {
 			...base,
 			type: "numeric",
+			variant: "smallest-factor",
 			prompt: `What is the smallest prime factor of ${n}?`,
 			answer: String(f),
 			hint: `Try dividing ${n} by 2, then 3, then 5, then 7.`,
@@ -459,6 +461,7 @@ const y5Squares: Generator = ({ rng, difficulty, type, id }) => {
 		id,
 		objectiveCode: "MA-Y5-MD-SQUARES",
 		difficulty,
+		...(cube ? { variant: "cube" } : {}),
 		hint: cube ? `${n}³ means ${n} × ${n} × ${n}.` : `${n}² means ${n} × ${n}.`,
 		workedSolution,
 	};

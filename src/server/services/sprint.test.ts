@@ -112,6 +112,7 @@ describe("bonus sprint", () => {
 		const attempts = await store.assessment_attempts.listAll({ sessionId: view.runId });
 		expect(attempts).toHaveLength(3);
 		expect(attempts.every((a) => a.mode === "sprint" && a.hintsUsed === 0 && a.objectiveCode === FIRST)).toBe(true);
+		expect(attempts.every((a) => a.templateKey?.startsWith(`${FIRST}:`))).toBe(true);
 	});
 
 	it("ignores a stale position instead of logging a second answer", async () => {
