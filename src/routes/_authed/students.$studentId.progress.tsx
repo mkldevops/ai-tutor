@@ -247,7 +247,10 @@ function LearningOutcomes({ outcomes, title }: { outcomes: Progress["outcomes"];
 						{confidence.checks.map((c) => (
 							<li key={c.sessionId}>
 								{formatDate(c.completedAt)} · {title(c.objectiveCode)}: felt {c.confidence} of 5, got{" "}
-								{percent(c.accuracy)} right alone, <strong>{CALIBRATION_LABEL[c.calibration]}</strong>
+								{percent(c.accuracy)} right alone, <strong>{CALIBRATION_LABEL[c.calibration]}</strong>{" "}
+								<span className="font-mono text-xs text-ink-mute" title="App version">
+									{c.appVersion}
+								</span>
 							</li>
 						))}
 					</ul>

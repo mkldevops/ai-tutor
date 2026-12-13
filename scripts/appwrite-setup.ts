@@ -63,6 +63,7 @@ export const SCHEMA: TableSpec[] = [
 			{ kind: "longtext", key: "state", required: true },
 			{ kind: "datetime", key: "completedAt" },
 			{ kind: "string", key: "confidence", size: 200 },
+			{ kind: "string", key: "appVersion", size: 40 },
 		],
 		indexes: [
 			{ key: "by_student", columns: ["studentId"] },

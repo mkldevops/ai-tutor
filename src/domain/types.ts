@@ -54,7 +54,13 @@ export const studentPreferencesSchema = z.object({
 	voice: z.boolean().optional(),
 	novaMode: novaModeSchema.optional(),
 });
-export type SprintRunPreference = { runId: string; startedAt: string; seed: string; bestBefore: number };
+export type SprintRunPreference = {
+	runId: string;
+	startedAt: string;
+	seed: string;
+	bestBefore: number;
+	appVersion?: string;
+};
 export type StudentPreferences = z.infer<typeof studentPreferencesSchema> & {
 	sprint?: SprintRunPreference;
 	sprintBest?: number;
