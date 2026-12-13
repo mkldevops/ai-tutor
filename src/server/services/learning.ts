@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { getObjective, getPrerequisiteCodes, LESSON_OBJECTIVES_BY_YEAR } from "#/curriculum/england-nc";
 import { hasGenerator } from "#/curriculum/generators";
+import { TIME_UP_MESSAGE } from "#/domain/mission-time";
 import {
 	type CompetencyStatus,
 	type Confidence,
@@ -33,7 +34,7 @@ import { isActiveMission, type Mission } from "#/learning-engine/mission";
 import { countFailedAssessments } from "#/learning-engine/programme";
 import { nextReviewDate } from "#/learning-engine/scheduling";
 import { evidenceAttempts } from "#/learning-engine/sprint";
-import { spentBeforeLastEvent, timeBox } from "#/learning-engine/time-box";
+import { type AnswerWindow, answerWindow } from "#/learning-engine/time-box";
 import { appVersion, versionOf } from "../app-version";
 import type { CompetencyRecord, DataStore, LearningSessionRecord } from "../store/types";
 import { takeTestSeed } from "../test-seed";
@@ -43,7 +44,7 @@ import { latestEvidence } from "./evidence";
 import { type Actor, audit, requireStudent } from "./family";
 import { objectiveHistory } from "./history";
 import { type FeelingToday, missionFeelingToday, recordLearningEvent, sessionEvent } from "./learning-events";
-import { isExpiredSession, isReachedStep, missionActivity, missionFor, missionTimeBox } from "./mission";
+import { isExpiredSession, isReachedStep, missionActivity, missionFor } from "./mission";
 import { learningOutcomes } from "./outcomes";
 import { programmeSettingsOf } from "./programme-settings";
 
@@ -62,8 +63,14 @@ export type SessionResponse = {
 	novaMode: NovaMode;
 	streak: FocusStreak;
 	timeUp: boolean;
+	timeLeftMs: number | null;
+	answerLeftMs: number | null;
 	feeling: FeelingToday;
 };
+
+type Activity = { events: readonly string[]; answers: readonly string[] };
+
+const OPEN_WINDOW: AnswerWindow = { timeUp: false, open: true, timeLeftMs: null, answerLeftMs: null };
 
 type Deps = { store: DataStore; now?: () => Date; policy?: MasteryPolicy };
 
@@ -95,7 +102,7 @@ async function respond(
 	session: LearningSessionRecord,
 	now: Date,
 	extra: Partial<Pick<SessionResponse, "feedback" | "hint">> = {},
-	knownEvents?: readonly string[],
+	known?: Activity,
 ): Promise<SessionResponse> {
 	const objective = getObjective(session.objectiveCode);
 	if (!objective) throw notFound("Objective");
@@ -110,12 +117,10 @@ async function respond(
 		result = comp ? { status: comp.status, reasons: comp.reasons, nextReviewAt: review?.dueAt ?? null } : null;
 	}
 	const student = await store.students.get(session.studentId);
-	const timeUp =
-		student !== null && session.kind !== "extra" && session.phase !== "complete"
-			? knownEvents
-				? timeBox(knownEvents, now, programmeSettingsOf(student).missionMinutes).spent
-				: (await missionTimeBox(store, student, now)).spent
-			: false;
+	const clock =
+		known && student
+			? missionWindow(known, now, programmeSettingsOf(student).missionMinutes)
+			: await missionTimeFor(store, session, now);
 	return {
 		sessionId: session.id,
 		studentId: session.studentId,
@@ -133,7 +138,9 @@ async function respond(
 		voice: student?.preferences?.voice === true,
 		novaMode: novaModeOf(student?.preferences),
 		streak: focusStreak(session.state.log, session.state.hintsShown),
-		timeUp,
+		timeUp: clock.timeUp,
+		timeLeftMs: clock.timeLeftMs,
+		answerLeftMs: clock.answerLeftMs,
 		feeling:
 			session.kind === "extra" && session.phase === "complete"
 				? await missionFeelingToday(store, session.studentId, now)
@@ -146,18 +153,36 @@ async function getCompetency(store: DataStore, studentId: string, objectiveCode:
 	return comp ?? null;
 }
 
-async function requireTimeLeft(store: DataStore, session: LearningSessionRecord, now: Date) {
+function missionWindow(activity: Activity, now: Date, limitMinutes: number): AnswerWindow {
+	const latest = Math.max(now.getTime(), ...activity.events.map(Date.parse).filter(Number.isFinite));
+	return answerWindow(activity.events, activity.answers, new Date(latest), limitMinutes);
+}
+
+export async function missionTimeFor(
+	store: DataStore,
+	session: Pick<LearningSessionRecord, "kind" | "phase" | "studentId">,
+	now: Date,
+): Promise<AnswerWindow> {
+	if (session.kind === "extra" || session.phase === "complete") return OPEN_WINDOW;
+	const student = await store.students.get(session.studentId);
+	if (!student) return OPEN_WINDOW;
+	return missionWindow(await missionActivity(store, student.id), now, programmeSettingsOf(student).missionMinutes);
+}
+
+async function requireTimeLeft(
+	store: DataStore,
+	session: LearningSessionRecord,
+	now: Date,
+): Promise<Activity | undefined> {
 	if (session.kind === "extra") return undefined;
 	const student = await store.students.get(session.studentId);
 	if (!student) throw notFound("Student");
-	const { events } = await missionActivity(store, student.id);
-	if (spentBeforeLastEvent(events, now, programmeSettingsOf(student).missionMinutes)) {
+	const { events, answers } = await missionActivity(store, student.id);
+	if (!missionWindow({ events, answers }, now, programmeSettingsOf(student).missionMinutes).open) {
 		throw new AppError("time_up", TIME_UP_MESSAGE);
 	}
-	return events;
+	return { events, answers };
 }
-
-const TIME_UP_MESSAGE = "Today's mission time is up. Extra practice is still open.";
 
 function offProgrammeMessage(kind: SessionKind, reason: Mission["reason"]): string {
 	if (kind === "extra") return "Extra practice is only open on steps you have reached.";
@@ -302,7 +327,7 @@ export async function answerSession(
 	const { store } = deps;
 	const now = deps.now?.() ?? new Date();
 	const session = await requireOpenSession(store, actor, sessionId, now);
-	const events = await requireTimeLeft(store, session, now);
+	const activity = await requireTimeLeft(store, session, now);
 	const item = currentItem(session.state);
 	const { state, entry, feedback } = wrapLesson(() => submitAnswer(session.state, response));
 	if (!item) throw new AppError("invalid", "No question is waiting for an answer.");
@@ -330,7 +355,17 @@ export async function answerSession(
 		}
 		await recomputeCompetency(deps, session.familyId, session.studentId, session.objectiveCode, now);
 	}
-	return respond(store, saved, now, { feedback }, events && [...events, attempt.createdAt, saved.updatedAt]);
+	const answeredAt = [now.toISOString(), attempt.createdAt];
+	return respond(
+		store,
+		saved,
+		now,
+		{ feedback },
+		activity && {
+			events: [...activity.events, ...answeredAt, saved.updatedAt],
+			answers: [...activity.answers, ...answeredAt],
+		},
+	);
 }
 
 const CONFIDENCE_PHASES: Record<ConfidenceMoment, string[]> = {

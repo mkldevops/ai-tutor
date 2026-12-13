@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { activeTime, IDLE_GAP_CAP_MS, spentBeforeLastEvent, timeBox, WALL_TIME_FACTOR } from "./time-box";
+import {
+	activeTime,
+	answerWindow,
+	IDLE_GAP_CAP_MS,
+	ITEM_GRACE_MS,
+	limitReachedAt,
+	timeBox,
+	WALL_TIME_FACTOR,
+} from "./time-box";
 
 const START = new Date("2026-12-12T09:00:00.000Z");
 const MIN = 60_000;
@@ -77,18 +85,61 @@ describe("timeBox", () => {
 	});
 });
 
-describe("spentBeforeLastEvent", () => {
-	it("lets the current item finish, then refuses the one after", () => {
+describe("limitReachedAt", () => {
+	it("finds the moment the limit passes while the learner is thinking", () => {
+		expect(limitReachedAt(every(0, 14, 1), now(14), 15)).toEqual({ at: now(15).getTime(), reason: "active" });
+		expect(timeBox(every(0, 14, 1), now(15), 15)).toMatchObject({ spent: true, reason: "active", activeMs: 14 * MIN });
+	});
+
+	it("does not move the limit closer while an idle pause stays capped", () => {
+		expect(limitReachedAt(every(0, 10, 1), now(10), 15)).toEqual({ at: now(30).getTime(), reason: "wall" });
+	});
+
+	it("forgets a wall limit once a new sitting starts", () => {
+		expect(limitReachedAt([at(0), at(1)], now(40), 15)).toBeNull();
+		expect(timeBox([at(0), at(1)], now(30), 15)).toMatchObject({ spent: true, reason: "wall" });
+	});
+});
+
+describe("answerWindow", () => {
+	it("gives the time left before the limit", () => {
+		expect(answerWindow(every(0, 10, 1), [], now(10), 15)).toEqual({
+			timeUp: false,
+			open: true,
+			timeLeftMs: 20 * MIN,
+			answerLeftMs: null,
+		});
+	});
+
+	it("accepts the answer to the item shown before the limit within the grace", () => {
 		const working = every(0, 14, 1);
-		expect(spentBeforeLastEvent(working, now(16), 15)).toBe(false);
-		const finished = [...working, at(15)];
-		expect(timeBox(finished, now(15), 15).spent).toBe(true);
-		expect(spentBeforeLastEvent(finished, now(16), 15)).toBe(true);
+		expect(ITEM_GRACE_MS).toBe(IDLE_GAP_CAP_MS);
+		expect(answerWindow(working, working, now(16), 15)).toEqual({
+			timeUp: true,
+			open: true,
+			timeLeftMs: 0,
+			answerLeftMs: MIN,
+		});
+	});
+
+	it("still accepts it after a hint opened past the limit", () => {
+		const working = every(0, 14, 1);
+		expect(answerWindow([...working, at(15.5)], working, now(16), 15).open).toBe(true);
+	});
+
+	it("refuses an answer once the grace has run out", () => {
+		const working = every(0, 14, 1);
+		expect(answerWindow(working, working, now(17.01), 15)).toMatchObject({ timeUp: true, open: false });
+	});
+
+	it("refuses the item after the one that finished on the limit", () => {
+		const finished = every(0, 15, 1);
+		expect(answerWindow(finished, finished, now(15.5), 15)).toMatchObject({ timeUp: true, open: false });
 	});
 
 	it("still accepts the answer to an item started before the wall limit passed", () => {
 		const events = [at(0), at(1), at(20)];
-		expect(spentBeforeLastEvent(events, now(31), 15)).toBe(false);
+		expect(answerWindow(events, events, now(31), 15)).toMatchObject({ timeUp: true, open: true });
 		expect(timeBox(events, now(31), 15)).toMatchObject({ spent: true, reason: "wall" });
 	});
 });

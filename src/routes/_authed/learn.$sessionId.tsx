@@ -14,6 +14,7 @@ import { flightStep } from "#/components/learning-map";
 import { answerFormat, LessonSummary, PHASE_SUPPORT } from "#/components/lesson-support";
 import { BLANK, numberLineFor } from "#/components/missing-number";
 import { NumberLine, PromptText } from "#/components/missing-number-view";
+import { useMissionClock } from "#/components/mission-clock";
 import { Confetti, RateConfidence } from "#/components/mission-complete";
 import { recallUnlock } from "#/components/mission-day";
 import { Nova } from "#/components/nova";
@@ -22,6 +23,7 @@ import { novaStateForLesson } from "#/components/nova-state";
 import { useResponseTimer } from "#/components/response-timer";
 import { formatDate, formatWeekday, StatusBadge } from "#/components/status";
 import { TutorChat } from "#/components/tutor-chat";
+import { TIME_UP_MESSAGE } from "#/domain/mission-time";
 import type { Feedback } from "#/learning-engine/lesson";
 import { askTutorFn, getSessionFn, sessionActionFn } from "#/server/functions";
 import { firstSpokenNumber, questionSpeech } from "#/voice/spoken";
@@ -112,7 +114,10 @@ function LessonPage() {
 	}, [gate]);
 
 	const navigate = useNavigate();
-	const landing = session.timeUp && view.phase !== "complete" && !gate && !saved;
+	const clock = useMissionClock(session);
+	const questionOpen = view.item !== null && !gate && !saved;
+	const finishing = clock.limitPassed && !clock.graceOver && questionOpen;
+	const landing = clock.limitPassed && !finishing && view.phase !== "complete" && !gate && !saved;
 	useEffect(() => setSession(initial), [initial]);
 	const landed = useRef(false);
 	useEffect(() => {
@@ -148,7 +153,14 @@ function LessonPage() {
 
 	const act = useAction(async (data: SessionAction) => {
 		listener.stop();
-		const next = await sessionActionFn({ data: { ...data, sessionId: session.sessionId } });
+		let next: Session;
+		try {
+			next = await sessionActionFn({ data: { ...data, sessionId: session.sessionId } });
+		} catch (e) {
+			if (!(e instanceof Error) || e.message !== TIME_UP_MESSAGE) throw e;
+			setSession((current) => ({ ...current, timeUp: true, timeLeftMs: 0, answerLeftMs: null }));
+			return;
+		}
 		setSession(next);
 		if (data.action === "answer") {
 			setAnswer("");
@@ -361,6 +373,12 @@ function LessonPage() {
 				)}
 
 				{saved && <AnswerSaved key={spokenKey} onNext={() => setSaved(false)} />}
+
+				{finishing && (
+					<output className="bubble block text-sm" data-testid="time-up-note">
+						Today's mission time is up. Finish this question, then the mission lands.
+					</output>
+				)}
 
 				{view.item && !gate && !saved && (
 					<section className="card space-y-4" data-testid="question">

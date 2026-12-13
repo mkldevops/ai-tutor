@@ -31,6 +31,34 @@ async function takeOneStep(page: Page) {
 	}
 }
 
+async function openFiveMinuteMission(page: Page, name: string) {
+	await signUp(page, `parent-${name.toLowerCase()}-${Date.now()}@example.test`);
+	await addLearner(page, name, "3");
+	await page.getByRole("link", { name: `Open ${name}` }).click();
+	const missions = page.url();
+	await page.getByRole("link", { name: "Settings", exact: true }).click();
+	const settings = page.getByTestId("mission-time-settings");
+	await settings.getByLabel("Minutes a day").selectOption("5");
+	await expect(settings).toContainText("Saved");
+	await page.goto(missions, { waitUntil: "networkidle" });
+	await startMission(page, FIRST);
+	while ((await page.getByTestId("phase").getAttribute("data-phase")) === "instruction") await takeOneStep(page);
+	await expect(page.getByTestId("question")).toBeVisible();
+}
+
+async function finishAnswer(page: Page) {
+	for (const id of ["feedback-continue", "understood"]) {
+		const button = page.getByTestId(id);
+		if (await button.isVisible().catch(() => false)) await button.click();
+	}
+}
+
+async function expectLanded(page: Page) {
+	await expect(page).toHaveURL(/\/students\/[^/]+$/, { timeout: 15_000 });
+	await expect(page.getByTestId("mission")).toHaveAttribute("data-reason", "time_up");
+	await expect(page.getByTestId("landing-meta")).toHaveText("Mission landed · 5 min");
+}
+
 test.afterEach(async ({ page }) => {
 	await moveServerClock(page, 0);
 });
@@ -64,6 +92,32 @@ test("a mission past its time box ends after the current item and lands", async 
 	await expect(landing.getByRole("button", { name: "Launch mission" })).toHaveCount(0);
 	await expect(landing.getByRole("link", { name: "Resume mission" })).toHaveCount(0);
 	await expect(page.getByTestId(`step-${FIRST}`)).toHaveAttribute("data-state", "current");
+});
+
+test("the question on screen when the time runs out can still be answered, then the mission lands", async ({
+	page,
+}) => {
+	await openFiveMinuteMission(page, "Ivo");
+	await moveServerClock(page, 10.5);
+	await page.reload({ waitUntil: "networkidle" });
+	await expect(page.getByTestId("time-up-note")).toHaveText(
+		"Today's mission time is up. Finish this question, then the mission lands.",
+	);
+	await expect(page.getByTestId("question")).toBeVisible();
+	await answerCurrent(page);
+	await expect(page.getByTestId("feedback").or(page.getByTestId("answer-saved")).first()).toBeVisible();
+	await expect(page.getByRole("alert")).toHaveCount(0);
+	await finishAnswer(page);
+	await expectLanded(page);
+});
+
+test("an answer sent after the grace lands the mission without an error", async ({ page }) => {
+	await openFiveMinuteMission(page, "Una");
+	await moveServerClock(page, 13);
+	await answerCurrent(page);
+	await expectLanded(page);
+	await expect(page.getByText("Today's mission time is up. Extra practice is still open.")).toHaveCount(0);
+	await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
 test("overdue reviews come first on the home page with the days they have waited", async ({ page }) => {

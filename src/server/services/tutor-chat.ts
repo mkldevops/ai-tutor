@@ -7,6 +7,7 @@ import { rateLimit } from "../rate-limit";
 import type { AttemptRecord, DataStore, LearningSessionRecord } from "../store/types";
 import { AppError, notFound } from "./errors";
 import { type Actor, audit } from "./family";
+import { missionTimeFor } from "./learning";
 
 export const TUTOR_CHAT_LIMITS = {
 	messageChars: 500,
@@ -134,7 +135,19 @@ const DESCRIBE_OPERATION: Record<Operation["op"], string> = {
 
 const quote = (text: string, max = 40) => `"${text.replace(/\s+/g, " ").trim().slice(0, max)}"`;
 
-export type LessonContextExtras = { previous?: AttemptRecord | null; repeatedRequest?: string | null };
+export type MissionTime = "open" | "finishing" | "over";
+
+export type LessonContextExtras = {
+	previous?: AttemptRecord | null;
+	repeatedRequest?: string | null;
+	missionTime?: MissionTime;
+};
+
+const MISSION_TIME_LINES: Record<Exclude<MissionTime, "open">, string> = {
+	finishing:
+		"Today's mission time is up. The child may still finish the question on screen, then the mission stops for today. If they ask, say so in one short, friendly sentence and that extra practice stays open.",
+	over: "Today's mission time is up, so the child cannot answer more mission questions today. This is not a technical fault. If they ask why they cannot answer or carry on, explain it in one short, friendly sentence and point them to extra practice.",
+};
 
 export function lessonContext(session: LearningSessionRecord, extras: LessonContextExtras = {}): string {
 	const objective = getObjective(session.objectiveCode);
@@ -153,7 +166,8 @@ export function lessonContext(session: LearningSessionRecord, extras: LessonCont
 		if (item.choices) lines.push(`The choices are: ${item.choices.map((c) => `"${c}"`).join(", ")}.`);
 		lines.push("Do not give its answer or the final result. Guide with one small step or a question.");
 	}
-	const { previous, repeatedRequest } = extras;
+	const { previous, repeatedRequest, missionTime = "open" } = extras;
+	if (missionTime !== "open") lines.push(MISSION_TIME_LINES[missionTime]);
 	if (previous) {
 		const forbidden = forbiddenAnswers(session);
 		const showExpected =
@@ -247,7 +261,9 @@ export async function startTutorChat(
 	);
 	const lastAsked = history.filter((m) => m.role === "user").at(-1)?.text;
 	const repeatedRequest = lastAsked && lastAsked.trim().toLowerCase() === message.toLowerCase() ? message : null;
-	const context = lessonContext(session, { previous: previous ?? null, repeatedRequest });
+	const clock = await missionTimeFor(store, session, now);
+	const missionTime: MissionTime = !clock.timeUp ? "open" : clock.open ? "finishing" : "over";
+	const context = lessonContext(session, { previous: previous ?? null, repeatedRequest, missionTime });
 	const started = Date.now();
 	const controller = new AbortController();
 	const signal = abortSignal ? AbortSignal.any([abortSignal, controller.signal]) : controller.signal;

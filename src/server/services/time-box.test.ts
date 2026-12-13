@@ -4,7 +4,14 @@ import { currentItem } from "#/learning-engine/lesson";
 import { createMemoryStore } from "../store/memory-store";
 import type { DataStore } from "../store/types";
 import { type Actor, createFamilyForUser, createStudent } from "./family";
-import { answerSession, continueSession, getSession, type SessionResponse, startSession } from "./learning";
+import {
+	answerSession,
+	continueSession,
+	getSession,
+	hintSession,
+	type SessionResponse,
+	startSession,
+} from "./learning";
 import { courseAnswers, focusWeek, getMission, missionEvents } from "./mission";
 import { setMissionMinutes } from "./pace";
 import { programmeSettingsOf } from "./programme-settings";
@@ -87,6 +94,69 @@ describe("mission time box", () => {
 			timeBox: { limitMinutes: 5, spent: true, reason: "active" },
 			today: [{ code: FIRST, kind: "lesson", finished: false }],
 		});
+	});
+
+	async function step(res: SessionResponse) {
+		if (res.view.phase === "instruction") return continueSession(deps(), alice, res.sessionId);
+		const session = await store.learning_sessions.get(res.sessionId);
+		const item = session ? currentItem(session.state) : null;
+		return answerSession(deps(), alice, res.sessionId, item?.answer ?? "");
+	}
+
+	async function workUntilLimitIsNear() {
+		await setMissionMinutes(store, alice, sam, 5);
+		let res = await startSession(deps(), alice, { studentId: sam, objectiveCode: FIRST, kind: "lesson" });
+		let answered = false;
+		for (let i = 0; i < 60 && (!answered || (res.timeLeftMs ?? Number.POSITIVE_INFINITY) > 2 * MIN); i += 1) {
+			tick(1);
+			answered = res.view.phase !== "instruction";
+			res = await step(res);
+		}
+		expect(res.timeUp).toBe(false);
+		expect(res.view.item).not.toBeNull();
+		return res;
+	}
+
+	const attemptsOf = async (sessionId: string) => (await store.assessment_attempts.listAll({ sessionId })).length;
+
+	it("accepts the answer to the item shown before the limit within the grace, then lands", async () => {
+		const shown = await workUntilLimitIsNear();
+		const before = await attemptsOf(shown.sessionId);
+		tick((shown.timeLeftMs as number) / MIN + 1);
+		const during = await getSession(deps(), alice, shown.sessionId);
+		expect(during).toMatchObject({ timeUp: true, timeLeftMs: 0, answerLeftMs: MIN });
+		const res = await step(shown);
+		expect(res).toMatchObject({ timeUp: true, answerLeftMs: null });
+		expect(await attemptsOf(shown.sessionId)).toBe(before + 1);
+		tick(0.1);
+		await expect(answerSession(deps(), alice, res.sessionId, "1")).rejects.toMatchObject({ code: "time_up" });
+	});
+
+	it("still accepts that answer after a hint opened past the limit", async () => {
+		const shown = await workUntilLimitIsNear();
+		tick((shown.timeLeftMs as number) / MIN + 0.5);
+		await hintSession(deps(), alice, shown.sessionId);
+		tick(0.5);
+		const res = await step(shown);
+		expect(res).toMatchObject({ timeUp: true });
+	});
+
+	it("refuses an answer once the grace has run out, without recording it", async () => {
+		const shown = await workUntilLimitIsNear();
+		const before = await attemptsOf(shown.sessionId);
+		tick((shown.timeLeftMs as number) / MIN + 2.05);
+		await expect(step(shown)).rejects.toMatchObject({ code: "time_up" });
+		expect(await attemptsOf(shown.sessionId)).toBe(before);
+	});
+
+	it("lands on the answer that passes the limit even when the store stamps rows a little later", async () => {
+		store = createMemoryStore(() => new Date(clock.getTime() + 800));
+		alice = await createFamilyForUser(store, "user-skew", "Skew family");
+		sam = (await createStudent(store, alice, { displayName: "Kit", yearGroup: 3, preferences: prefs })).id;
+		await setMissionMinutes(store, alice, sam, 5);
+		const res = await answerUntilTimeUp(1);
+		expect(res.timeUp).toBe(true);
+		expect(res.view.phase).not.toBe("complete");
 	});
 
 	it("does not count long pauses as work but closes on wall time", async () => {
