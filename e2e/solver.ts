@@ -15,6 +15,8 @@ export function solve(prompt: string): string {
 	};
 	let m = prompt.match(new RegExp(`^${N} ([+−×÷]) ${N} = \\?$`));
 	if (m) return fmt(apply(num(m[1]), m[2], num(m[3])));
+	m = prompt.match(new RegExp(`^${N} \\+ ${N} \\+ ${N} = \\?$`));
+	if (m) return fmt(num(m[1]) + num(m[2]) + num(m[3]));
 	m = prompt.match(new RegExp(`^${N} ([+−×÷]) ☐ = ${N}$`));
 	if (m) {
 		const a = num(m[1]);

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { setStudentVoiceFn } from "#/server/functions";
+import { setStudentNarrationFn, setStudentVoiceFn } from "#/server/functions";
 import { useListener } from "#/voice/use-voice";
 import { ErrorBox, useAction } from "./form";
 
@@ -7,12 +7,25 @@ export function VoiceSettings({
 	studentId,
 	displayName,
 	enabled,
+	narration,
 }: {
 	studentId: string;
 	displayName: string;
 	enabled: boolean;
+	narration: boolean;
 }) {
 	const [on, setOn] = useState(enabled);
+	const [reads, setReads] = useState(narration);
+	const saveNarration = useAction(async (next: boolean) => {
+		setReads(next);
+		try {
+			const res = await setStudentNarrationFn({ data: { studentId, enabled: next } });
+			setReads(res.narration);
+		} catch (e) {
+			setReads(!next);
+			throw e;
+		}
+	});
 	const save = useAction(async (next: boolean) => {
 		setOn(next);
 		try {
@@ -27,14 +40,29 @@ export function VoiceSettings({
 	return (
 		<section className="card space-y-3" data-testid="voice-settings">
 			<div>
-				<h2 className="h2">Voice (pilot)</h2>
+				<h2 className="h2">Voice</h2>
 				<p className="mt-1 text-sm text-soft">
-					Nova reads questions and feedback aloud, and {displayName} can say an answer instead of typing it. When AI
-					narration is on, lesson text that has no recorded clip yet is sent to our voice provider, ElevenLabs.{" "}
-					{displayName}'s own voice stays on this device: it is never recorded, uploaded or stored. Speaking an answer
-					only appears on devices that can recognise speech on the device itself; typing always works.
+					Nova explains each lesson out loud, then reads questions and feedback. Lesson text that has no recorded clip
+					yet is sent to our voice provider, ElevenLabs. Nothing {displayName} types or says is sent.
 				</p>
 			</div>
+			<label className="flex items-center gap-3 text-sm">
+				<input
+					type="checkbox"
+					className="size-5"
+					data-testid="narration-setting"
+					checked={reads}
+					disabled={saveNarration.pending}
+					onChange={(e) => void saveNarration.run(e.target.checked)}
+				/>
+				Nova reads lessons aloud
+			</label>
+			<ErrorBox error={saveNarration.error} />
+			<p className="border-t pt-3 text-sm text-soft">
+				Spoken answers (pilot): {displayName} can say an answer instead of typing it. {displayName}'s voice stays on
+				this device: it is never recorded, uploaded or stored. It only appears on devices that can recognise speech on
+				the device itself; typing always works.
+			</p>
 			<label className="flex items-center gap-3 text-sm">
 				<input
 					type="checkbox"
@@ -43,7 +71,7 @@ export function VoiceSettings({
 					disabled={save.pending}
 					onChange={(e) => void save.run(e.target.checked)}
 				/>
-				Use voice in lessons
+				Let {displayName} speak answers
 			</label>
 			<ErrorBox error={save.error} />
 			{on && <DeviceSpeech />}

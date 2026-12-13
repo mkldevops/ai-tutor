@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addLearner, answerCurrent, placeOnStep, signUp, startMission } from "./lesson-helpers";
+import { addLearner, answerCurrent, placeOnStep, readLesson, signUp, startMission } from "./lesson-helpers";
 
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.131" } });
 test.skip(
@@ -22,13 +22,13 @@ test("a lesson records the hint it opened and the exit", async ({ page }) => {
 		.getByRole("button", { name: /^3 of 5/ })
 		.click();
 
+	await readLesson(page);
 	for (let n = 0; n < 12; n++) {
-		if ((await page.getByTestId("phase").getAttribute("data-phase")) === "instruction") break;
+		if ((await page.getByTestId("phase").getAttribute("data-phase")) !== "diagnostic") break;
 		const position = await page.getByTestId("phase").textContent();
 		await answerCurrent(page);
 		await expect(page.getByTestId("phase")).not.toHaveText(position ?? "");
 	}
-	await page.getByRole("button", { name: "I'm ready to practise" }).click();
 	await expect(page.getByTestId("phase")).toHaveAttribute("data-phase", "guided");
 
 	await page.getByRole("button", { name: "Show a hint" }).click();

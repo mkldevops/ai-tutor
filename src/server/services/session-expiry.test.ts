@@ -3,7 +3,7 @@ import { LESSON_EXPIRY_DAYS } from "../config";
 import { createMemoryStore } from "../store/memory-store";
 import type { DataStore } from "../store/types";
 import { type Actor, createFamilyForUser, createStudent } from "./family";
-import { answerSession, startSession } from "./learning";
+import { answerSession, continueSession, startSession } from "./learning";
 import { placeAt } from "./programme-fixtures";
 
 const DAY = 86_400_000;
@@ -37,7 +37,7 @@ describe("unfinished lesson expiry", () => {
 		vi.setSystemTime(new Date(T0.getTime() + (LESSON_EXPIRY_DAYS - 1) * DAY));
 		const again = await startSession({ store }, actor, { studentId, objectiveCode: CODE, kind: "lesson" });
 		expect(again.sessionId).toBe(first.sessionId);
-		await expect(answerSession({ store }, actor, first.sessionId, "1")).resolves.toBeDefined();
+		await expect(continueSession({ store }, actor, first.sessionId)).resolves.toBeDefined();
 	});
 
 	it("refuses to advance an expired lesson and starts a fresh one instead", async () => {

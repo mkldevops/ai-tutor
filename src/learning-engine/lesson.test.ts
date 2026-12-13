@@ -117,13 +117,24 @@ describe("lesson flow", () => {
 		seed: "t",
 	};
 
-	it("runs diagnostic → instruction → guided → independent → complete", () => {
+	const passCheck = (state: LessonState, correct: (item: { objectiveCode: string }) => boolean = () => true) => {
+		let s = state.phase === "instruction" ? continueToPractice(state) : state;
+		while (s.phase === "diagnostic") {
+			const item = currentItem(s);
+			if (!item) throw new Error("no item");
+			s = submitAnswer(s, correct(item) ? item.answer : "-1").state;
+		}
+		return s;
+	};
+
+	it("teaches first, then checks understanding, then practises: instruction → diagnostic → guided → independent", () => {
 		let s = startLesson(base);
-		expect(s.phase).toBe("diagnostic");
-		expect(s.items).toHaveLength(LESSON_SIZES.diagnosticPrereq + LESSON_SIZES.diagnosticTarget);
-		const phases = new Set<string>();
+		expect(s.phase).toBe("instruction");
+		expect(viewLesson(s).item).toBeNull();
+		expect(viewLesson(s).explanationSteps?.every((step) => !step.reminder)).toBe(true);
+		const phases: string[] = [];
 		while (s.phase !== "complete") {
-			phases.add(s.phase);
+			if (phases.at(-1) !== s.phase) phases.push(s.phase);
 			if (s.phase === "instruction") {
 				expect(viewLesson(s).explanation?.length).toBeGreaterThan(0);
 				s = continueToPractice(s);
@@ -133,14 +144,29 @@ describe("lesson flow", () => {
 			if (!item) throw new Error("no item");
 			s = submitAnswer(s, item.answer).state;
 		}
-		expect([...phases]).toEqual(["diagnostic", "instruction", "guided", "independent"]);
+		expect(phases).toEqual(["instruction", "diagnostic", "guided", "independent"]);
 		const modes = s.log.map((l) => l.mode);
+		expect(modes.filter((m) => m === "diagnostic")).toHaveLength(
+			LESSON_SIZES.diagnosticPrereq + LESSON_SIZES.diagnosticTarget,
+		);
 		expect(modes.filter((m) => m === "guided")).toHaveLength(LESSON_SIZES.guided);
 		expect(modes.filter((m) => m === "independent")).toHaveLength(LESSON_SIZES.independent);
 	});
 
+	it("asks about the new idea first in the check, then the prerequisites", () => {
+		const s = continueToPractice(startLesson(base));
+		expect(s.items.map((i) => i.objectiveCode)).toEqual([
+			"MA-Y3-AS-MENTAL",
+			"MA-Y3-AS-MENTAL",
+			"MA-Y2-AS-MENTAL",
+			"MA-Y2-AS-MENTAL",
+		]);
+		expect(s.items.every((i) => i.id.startsWith("diagnostic-"))).toBe(true);
+	});
+
 	it("never exposes the answer, hint or solution in the view", () => {
-		const view = viewLesson(startLesson(base));
+		const view = viewLesson(continueToPractice(startLesson(base)));
+		expect(view.item).toBeTruthy();
 		expect(view.item).not.toHaveProperty("answer");
 		expect(view.item).not.toHaveProperty("hint");
 		expect(view.item).not.toHaveProperty("workedSolution");
@@ -150,21 +176,45 @@ describe("lesson flow", () => {
 		expect(() => requestHint(startLesson(base))).toThrow(LessonError);
 	});
 
-	it("flags weak prerequisites and includes a refresher in the explanation", () => {
-		let s = startLesson(base);
-		while (s.phase === "diagnostic") {
-			const item = currentItem(s);
-			if (!item) throw new Error("no item");
-			s = submitAnswer(s, item.objectiveCode === "MA-Y2-AS-MENTAL" ? "-1" : item.answer).state;
-		}
+	it("flags weak prerequisites and shows only a refresher before practice", () => {
+		const s = passCheck(startLesson(base), (item) => item.objectiveCode !== "MA-Y2-AS-MENTAL");
 		expect(s.weakPrerequisites).toEqual(["MA-Y2-AS-MENTAL"]);
+		expect(s.phase).toBe("instruction");
 		expect(viewLesson(s).explanation?.[0]).toMatch(/reminder/);
+		const steps = viewLesson(s).explanationSteps ?? [];
+		expect(steps.length).toBeGreaterThan(0);
+		expect(steps.every((step) => step.reminder)).toBe(true);
+		const next = continueToPractice(s);
+		expect(next.phase).toBe("guided");
+		expect(next.log.filter((l) => l.mode === "diagnostic")).toHaveLength(4);
+	});
+
+	it("goes straight to guided practice when the check shows no gap", () => {
+		const s = passCheck(startLesson(base));
+		expect(s.phase).toBe("guided");
+		expect(s.difficulty).toBe(2);
+		expect(currentItem(s)?.objectiveCode).toBe("MA-Y3-AS-MENTAL");
+	});
+
+	it("starts easier practice when the new idea was missed in the check", () => {
+		const s = passCheck(startLesson(base), (item) => item.objectiveCode !== "MA-Y3-AS-MENTAL");
+		expect(s.phase).toBe("guided");
+		expect(s.difficulty).toBe(1);
+	});
+
+	it("still teaches sessions saved mid-check under the old order", () => {
+		const legacy = passCheck(startLesson(base));
+		const old: LessonState = { ...continueToPractice(startLesson(base)) };
+		delete old.taught;
+		const s = passCheck(old);
+		expect(legacy.phase).toBe("guided");
+		expect(s.phase).toBe("instruction");
+		expect(viewLesson(s).explanationSteps?.some((step) => !step.reminder)).toBe(true);
+		expect(continueToPractice(s).phase).toBe("guided");
 	});
 
 	it("gives worked solution on wrong guided answers and inserts prerequisite after two misses", () => {
-		let s = startLesson(base);
-		while (s.phase === "diagnostic") s = submitAnswer(s, currentItem(s)?.answer ?? "").state;
-		s = continueToPractice(s);
+		const s = passCheck(startLesson(base));
 		const r1 = submitAnswer(s, "-1");
 		expect(r1.feedback?.correct).toBe(false);
 		expect(r1.feedback?.workedSolution).toBeTruthy();
@@ -176,9 +226,7 @@ describe("lesson flow", () => {
 	});
 
 	it("records hints used in guided evidence", () => {
-		let s = startLesson(base);
-		while (s.phase === "diagnostic") s = submitAnswer(s, currentItem(s)?.answer ?? "").state;
-		s = continueToPractice(s);
+		let s = passCheck(startLesson(base));
 		s = requestHint(s).state;
 		const { entry } = submitAnswer(s, currentItem(s)?.answer ?? "");
 		expect(entry.hintsUsed).toBe(1);
@@ -320,7 +368,7 @@ describe("re-teaching after repeated failed checks", () => {
 	};
 
 	function throughDiagnostic(s: LessonState) {
-		let state = s;
+		let state = continueToPractice(s);
 		while (state.phase === "diagnostic") {
 			const item = currentItem(state);
 			if (!item) throw new Error("no item");
@@ -342,7 +390,8 @@ describe("re-teaching after repeated failed checks", () => {
 	it("keeps the normal flow without the re-teach flag", () => {
 		const s = throughDiagnostic(startLesson(base));
 		expect(s.weakPrerequisites).toEqual([]);
-		expect(currentItem(continueToPractice(s))?.objectiveCode).toBe("MA-Y5-MD-POWERS10");
+		expect(s.phase).toBe("guided");
+		expect(currentItem(s)?.objectiveCode).toBe("MA-Y5-MD-POWERS10");
 	});
 
 	it("ignores re-teach codes that are not prerequisites of the objective", () => {

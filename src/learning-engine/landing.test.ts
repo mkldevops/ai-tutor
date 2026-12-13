@@ -55,13 +55,13 @@ describe("stepProgress", () => {
 	const lesson = (phase: string) => ({ kind: "lesson", phase, index: 0, items: [] });
 
 	it("counts the flight steps a lesson has passed", () => {
-		expect(stepProgress(lesson("instruction"))).toEqual({ done: 1, total: 4 });
+		expect(stepProgress(lesson("diagnostic"))).toEqual({ done: 1, total: 4 });
 		expect(stepProgress(lesson("guided"))).toEqual({ done: 2, total: 4 });
 		expect(stepProgress(lesson("independent"))).toEqual({ done: 3, total: 4 });
 	});
 
 	it("has no progress before the first step is passed or once complete", () => {
-		expect(stepProgress(lesson("diagnostic"))).toBeNull();
+		expect(stepProgress(lesson("instruction"))).toBeNull();
 		expect(stepProgress(lesson("complete"))).toBeNull();
 		expect(stepProgress(null)).toBeNull();
 	});

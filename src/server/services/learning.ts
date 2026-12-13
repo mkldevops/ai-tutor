@@ -7,6 +7,7 @@ import {
 	type Confidence,
 	type ConfidenceMoment,
 	type NovaMode,
+	narrationOn,
 	novaModeOf,
 	type SessionKind,
 } from "#/domain/types";
@@ -66,6 +67,7 @@ export type SessionResponse = {
 	timeLeftMs: number | null;
 	answerLeftMs: number | null;
 	feeling: FeelingToday;
+	narration: boolean;
 };
 
 type Activity = { events: readonly string[]; answers: readonly string[] };
@@ -145,6 +147,7 @@ async function respond(
 			session.kind === "extra" && session.phase === "complete"
 				? await missionFeelingToday(store, session.studentId, now)
 				: { ask: false, value: null },
+		narration: narrationOn(student?.preferences),
 	};
 }
 
@@ -369,7 +372,7 @@ export async function answerSession(
 }
 
 const CONFIDENCE_PHASES: Record<ConfidenceMoment, string[]> = {
-	before: ["diagnostic", "review"],
+	before: ["instruction", "diagnostic", "review"],
 	after: ["complete"],
 };
 

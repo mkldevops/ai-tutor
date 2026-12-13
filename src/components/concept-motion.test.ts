@@ -199,6 +199,18 @@ describe("caption narration controls", () => {
 		expect(newSpeak).toHaveBeenCalledExactlyOnceWith("Selected step caption");
 		expect(newStop).toHaveBeenCalledTimes(2);
 	});
+	it("on unmount silences only a caption it started, so Nova's lesson voice keeps going", () => {
+		const stop = vi.fn();
+		const narrator = createCaptionNarrator(() => ({ onNarrate: () => {}, onPauseNarration: stop }));
+		narrator.release();
+		expect(stop).not.toHaveBeenCalled();
+		narrator.hear("Caption");
+		stop.mockClear();
+		narrator.release();
+		expect(stop).toHaveBeenCalledTimes(1);
+		narrator.release();
+		expect(stop).toHaveBeenCalledTimes(1);
+	});
 	it("works without a voice provider or optional callbacks", () => {
 		const narrator = createCaptionNarrator(() => ({}));
 		expect(() => {

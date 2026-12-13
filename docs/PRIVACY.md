@@ -21,7 +21,7 @@ Every student read or write goes through a server function that checks the paren
 | --- | --- | --- | --- | --- |
 | `families` | Family name, owner user id | Group parents and learners | _TBD_ | Until the owner deletes the family (settings) |
 | `family_members` | Family id, user id, role | Authorization | _TBD_ | Same as family |
-| `students` | Display name, year group, preferences (voice on/off, etc.) | Run lessons for the right year | _TBD_ | Until the parent deletes the learner |
+| `students` | Display name, year group, preferences (lesson narration on/off, spoken answers on/off, etc.) | Run lessons for the right year | _TBD_ | Until the parent deletes the learner |
 | `learning_sessions` | Objective, lesson state (items shown, answers so far), completion time, self-rated confidence | Run a lesson; completed lessons feed progress | _TBD_ | Unfinished: `RETENTION_OPEN_SESSION_DAYS` (30). Completed: evidence, see below |
 | `assessment_attempts` | Item prompt, expected answer, the child's answer (≤ 64 chars), correct, hints used, mode | Mastery evidence | _TBD_ | Evidence, see below |
 | `student_competencies` | Status per objective, computed status, reasons, parent override with reason | Progress view | _TBD_ | Until the learner is deleted. Never purged by retention |
@@ -106,7 +106,7 @@ are rate limited per user, and resolve the family from the session, never from a
 | Appwrite (self-hosted on Coolify, Hostinger VPS) | All stored data above, parent accounts and sessions | Always with `DATA_BACKEND=appwrite` |
 | Coolify / Hostinger | Hosts the app, Appwrite and Qdrant containers; server logs | Always |
 | OpenRouter (and the model provider it routes to) | Tutor: objective, curriculum passages, the child's last 5 wrong answers on that objective. Chat: the child's message and the last 12 turns of that lesson's chat. Vision: the worksheet photo and a fixed instruction. No display name | Only with `AI_ENABLED` / `VISION_ENABLED` |
-| ElevenLabs | Lesson text to read aloud. No child input, no audio from the child | Only with `ELEVENLABS_API_KEY` and voice switched on for the learner |
+| ElevenLabs | Lesson text to read aloud. No child input, no audio from the child | Only with `ELEVENLABS_API_KEY` and lesson narration on for the learner (on by default; a parent can turn it off) |
 | Qdrant (self-hosted) | Approved curriculum passages and their vectors | Only with `KNOWLEDGE_INDEX=qdrant` |
 
 Spoken answers use on-device browser recognition (`processLocally = true`); no audio leaves the device.

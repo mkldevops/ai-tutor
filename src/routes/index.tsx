@@ -10,8 +10,8 @@ export const Route = createFileRoute("/")({
 });
 
 const FLIGHT_PLAN = [
-	{ step: "Recall", text: "A quick warm-up finds what your child already knows." },
-	{ step: "Explain", text: "Nova teaches the idea in short, clear steps." },
+	{ step: "Lesson", text: "Nova explains the idea out loud, in short, clear steps." },
+	{ step: "Check", text: "A few quick questions show what your child understood." },
 	{ step: "Practise", text: "Guided questions with hints. Mistakes here never count." },
 	{ step: "Solo flight", text: "An independent check, then a review a few days later." },
 ];

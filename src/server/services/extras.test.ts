@@ -128,7 +128,7 @@ describe("extra practice sessions", () => {
 		expect(mission).toMatchObject({ reason: "current", objectiveCode: FIRST, sessionKind: "lesson", sessionId: null });
 		const lesson = await startSession(deps(), alice, { studentId: sam, objectiveCode: FIRST, kind: "lesson" });
 		expect(lesson.sessionId).not.toBe(open.sessionId);
-		expect(lesson.view.phase).toBe("diagnostic");
+		expect(lesson.view.phase).toBe("instruction");
 		await expect(
 			startSession(deps(), alice, { studentId: sam, objectiveCode: SECOND, kind: "lesson" }),
 		).rejects.toMatchObject({ code: "off_programme" });

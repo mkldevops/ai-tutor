@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { placeOnStep, startMission } from "./lesson-helpers";
+import { openLesson, placeOnStep, startMission } from "./lesson-helpers";
 import { normalise, solve } from "./solver";
 
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.7" } });
@@ -15,7 +15,9 @@ async function fakeSpeech(page: Page, mode: "available" | "unavailable" | "downl
 		Object.defineProperty(window, "speechSynthesis", {
 			configurable: true,
 			value: {
-				speak: (u: { text: string }) => w.__spoken.push(u.text),
+				speak: (u: { text: string }) => {
+					if (u.text) w.__spoken.push(u.text);
+				},
 				cancel: () => {},
 				getVoices: () => [],
 			},
@@ -73,27 +75,31 @@ async function startVoiceLesson(page: Page, family: string) {
 	await page.getByRole("link", { name: "Settings" }).click();
 
 	const settings = page.getByTestId("voice-settings");
-	await expect(settings.getByLabel("Use voice in lessons")).not.toBeChecked();
-	await settings.getByLabel("Use voice in lessons").check();
-	await expect(settings.getByLabel("Use voice in lessons")).toBeChecked();
+	await expect(settings.getByLabel(/speak answers/)).not.toBeChecked();
+	await settings.getByLabel(/speak answers/).check();
+	await expect(settings.getByLabel(/speak answers/)).toBeChecked();
 	await page.reload({ waitUntil: "networkidle" });
-	await expect(page.getByTestId("voice-settings").getByLabel("Use voice in lessons")).toBeChecked();
+	await expect(page.getByTestId("voice-settings").getByLabel(/speak answers/)).toBeChecked();
 	const settingsUrl = page.url();
 	await page.getByRole("link", { name: "Missions" }).click();
 
 	await placeOnStep(page, "MA-Y3-AS-MENTAL");
 	await startMission(page, "MA-Y3-AS-MENTAL");
-	await expect(page.getByTestId("phase")).toHaveAttribute("data-phase", "diagnostic");
+	await expect(page.getByTestId("phase")).toHaveAttribute("data-phase", "instruction");
 	await page
 		.getByTestId("confidence")
 		.getByRole("button", { name: /^3 of 5/ })
 		.click();
+	await openLesson(page);
+	await page.getByRole("button", { name: "I'm ready to practise" }).click();
+	await expect(page.getByTestId("phase")).toHaveAttribute("data-phase", "diagnostic");
 	return settingsUrl;
 }
 
 async function untilTypedQuestion(page: Page) {
 	for (let step = 0; step < 20; step++) {
 		if ((await page.getByTestId("phase").getAttribute("data-phase")) === "instruction") {
+			await openLesson(page);
 			const ready = page.getByRole("button", { name: "I'm ready to practise" });
 			while (!(await ready.isVisible())) await page.getByRole("button", { name: "Next" }).click();
 			await ready.click();

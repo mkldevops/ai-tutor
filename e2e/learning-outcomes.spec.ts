@@ -21,7 +21,7 @@ test("parent sees deterministic learning outcomes, other families and signed-out
 	await page.goto(missionsUrl, { waitUntil: "networkidle" });
 	await placeOnStep(page, "MA-Y3-AS-MENTAL");
 	await startMission(page, "MA-Y3-AS-MENTAL");
-	await expect(page.getByTestId("phase")).toHaveAttribute("data-phase", "diagnostic");
+	await expect(page.getByTestId("phase")).toHaveAttribute("data-phase", "instruction");
 	await completeLesson(page);
 	await expect(page.getByTestId("result").getByTestId("status-badge")).toHaveAttribute("data-status", "secure");
 

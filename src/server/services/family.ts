@@ -1,5 +1,5 @@
 import { NOVA_MODE_EVENT_VALUE } from "#/domain/learning-events";
-import type { NovaMode, StudentPreferences, YearGroup } from "#/domain/types";
+import { type NovaMode, narrationOn, type StudentPreferences, type YearGroup } from "#/domain/types";
 import type { DataStore, StudentRecord, TableName } from "../store/types";
 import { AppError, notFound } from "./errors";
 import { learningEvent, recordLearningEvent } from "./learning-events";
@@ -74,7 +74,11 @@ export async function updateStudent(
 
 export async function setStudentVoice(store: DataStore, actor: Actor, studentId: string, enabled: boolean) {
 	const student = await requireStudent(store, actor, studentId);
-	const preferences = { ...student.preferences, voice: enabled };
+	const preferences = {
+		...student.preferences,
+		narration: student.preferences.narration ?? narrationOn(student.preferences),
+		voice: enabled,
+	};
 	await store.students.update(studentId, { preferences });
 	await audit(store, actor, "student.voice", `students/${studentId}`, { enabled });
 	return preferences;
@@ -89,6 +93,14 @@ export async function setNovaMode(store: DataStore, actor: Actor, studentId: str
 		store,
 		learningEvent({ familyId: actor.familyId, studentId }, "nova_mode_changed", { value: NOVA_MODE_EVENT_VALUE[mode] }),
 	);
+	return preferences;
+}
+
+export async function setStudentNarration(store: DataStore, actor: Actor, studentId: string, enabled: boolean) {
+	const student = await requireStudent(store, actor, studentId);
+	const preferences = { ...student.preferences, narration: enabled };
+	await store.students.update(studentId, { preferences });
+	await audit(store, actor, "student.narration", `students/${studentId}`, { enabled });
 	return preferences;
 }
 

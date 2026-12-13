@@ -18,7 +18,7 @@ export const Route = createFileRoute("/_authed/students/$studentId/progress")({
 
 const STATUSES: CompetencyStatus[] = ["emerging", "developing", "secure", "mastered", "needs_review"];
 const MODES = [
-	["diagnostic", "First check"],
+	["diagnostic", "Check after the lesson"],
 	["guided", "With help"],
 	["independent", "On their own"],
 	["review", "Later review"],

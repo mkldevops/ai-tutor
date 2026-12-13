@@ -231,6 +231,20 @@ export const setNovaModeFn = createServerFn({ method: "POST" })
 		}),
 	);
 
+export const setStudentNarrationFn = createServerFn({ method: "POST" })
+	.validator(z.object({ studentId: idSchema, enabled: z.boolean() }))
+	.handler(({ data }) =>
+		guard(async () => {
+			const { requireParent } = await import("./session");
+			const { getServerContext } = await import("./context");
+			const { setStudentNarration } = await import("./services/family");
+			const { narrationOn } = await import("#/domain/types");
+			const { actor } = await requireParent();
+			const prefs = await setStudentNarration(getServerContext().store, actor, data.studentId, data.enabled);
+			return { narration: narrationOn(prefs) };
+		}),
+	);
+
 export const setPaceTargetFn = createServerFn({ method: "POST" })
 	.validator(z.object({ studentId: idSchema, paceTarget: programmeSettingsSchema.shape.paceTarget.unwrap() }))
 	.handler(({ data }) =>

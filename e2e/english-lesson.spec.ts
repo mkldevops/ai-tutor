@@ -18,7 +18,7 @@ test("a Year 3 learner completes an English lesson, kept apart from Maths and fr
 	await expect(page.getByTestId("step-MA-Y3-AS-MENTAL")).toHaveAttribute("data-state", "locked");
 	await expect(page.getByTestId("step-EN-Y5-GR-RELATIVE-CLAUSES")).toHaveCount(0);
 	await startMission(page, "EN-Y3-GR-PRESENT-PERFECT");
-	await expect(page.getByTestId("phase")).toHaveAttribute("data-phase", "diagnostic");
+	await expect(page.getByTestId("phase")).toHaveAttribute("data-phase", "instruction");
 	await completeLesson(page, { wrongInGuided: 1 });
 
 	await expect(page.getByTestId("explanation")).toHaveCount(0);
