@@ -115,6 +115,9 @@ changes `scripts/appwrite-setup.ts` (every merge to main auto-deploys).
   rejected, so older clients still answer. Rows without `responseMs` are untimed, not zero.
 - 6.3 `learning_events` table and a `recordLearningEvent` server function: `lesson_exit`, `hint_opened`,
   `audio_replayed`, `chat_opened`; family check, rate limit, retention, export and deletion, `PRIVACY.md`.
+- 6.4 `appVersion` (deployed commit, short SHA) on `learning_sessions` and on the sprint run in
+  `students.preferences`, read by `appVersion()` from `SOURCE_COMMIT`, then `APP_VERSION`, then `dev`. Learning
+  events join through `sessionId`. Rows written before the column read as `unknown` (`versionOf`).
 - Acceptance: e2e lesson writes the key, a time and the events; deletion test removes them.
 
 ### M7 — Insights
