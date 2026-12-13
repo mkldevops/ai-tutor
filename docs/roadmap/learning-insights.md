@@ -102,6 +102,12 @@ changes `scripts/appwrite-setup.ts` (every merge to main auto-deploys).
 ### M6 — Instrumentation (do early: it cannot be backfilled)
 
 - 6.1 `templateKey` on every generated item (maths, English, GPS generators), stored on attempts.
+  Format: `<objectiveCode>:<itemType>` plus `.<variant>` when one item type has several question shapes
+  (`MA-Y5-MD-FACTORS:numeric.hcf`, `MA-Y5-MD-SQUARES:numeric.cube`). `generateItem` composes it, so the key never
+  holds drawn values or difficulty; a generator only names a `variant`. The full list is frozen in
+  `src/curriculum/__snapshots__/template-key.test.ts.snap`: renaming a key splits history, so change it on purpose.
+  Rows written before the column, and worksheet-check rows, have no key: read them as `unknown`
+  (`templateKeyOrUnknown`).
 - 6.2 `responseMs` measured client-side, sent with the answer, clamped (0–10 min), stored on attempts.
 - 6.3 `learning_events` table and a `recordLearningEvent` server function: `lesson_exit`, `hint_opened`,
   `audio_replayed`, `chat_opened`; family check, rate limit, retention, export and deletion, `PRIVACY.md`.

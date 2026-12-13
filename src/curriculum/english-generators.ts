@@ -127,6 +127,7 @@ const y5RelativeClauses: Generator = ({ rng, difficulty, type, id }) => {
 		objectiveCode: "EN-Y5-GR-RELATIVE-CLAUSES",
 		type: mc ? "multiple_choice" : "written",
 		difficulty,
+		...(clause ? { variant: "clause" } : {}),
 		prompt,
 		...(mc
 			? {
@@ -156,6 +157,7 @@ const y5Possibility: Generator = ({ rng, difficulty, type, id }) => {
 			id,
 			objectiveCode: "EN-Y5-GR-POSSIBILITY",
 			type: "multiple_choice",
+			...(certain ? {} : { variant: "possible" }),
 			difficulty,
 			prompt: certain
 				? "Which word shows that something is certain to happen?"

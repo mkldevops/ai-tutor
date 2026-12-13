@@ -118,6 +118,7 @@ export type Item = {
 	accept?: string[];
 	hint: string;
 	workedSolution: string;
+	templateKey?: string;
 };
 
 export type PublicItem = Pick<Item, "id" | "objectiveCode" | "type" | "difficulty" | "prompt" | "choices">;

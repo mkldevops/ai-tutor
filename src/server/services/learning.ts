@@ -36,6 +36,7 @@ import { evidenceAttempts } from "#/learning-engine/sprint";
 import { spentBeforeLastEvent, timeBox } from "#/learning-engine/time-box";
 import type { CompetencyRecord, DataStore, LearningSessionRecord } from "../store/types";
 import { takeTestSeed } from "../test-seed";
+import { itemAttemptFields } from "./attempts";
 import { AppError, notFound } from "./errors";
 import { latestEvidence } from "./evidence";
 import { type Actor, audit, requireStudent } from "./family";
@@ -295,9 +296,7 @@ export async function answerSession(deps: Deps, actor: Actor, sessionId: string,
 		objectiveCode: entry.objectiveCode,
 		sessionId: session.id,
 		mode: entry.mode,
-		itemType: entry.itemType,
-		prompt: item.prompt,
-		expected: item.answer,
+		...itemAttemptFields(item),
 		response,
 		correct: entry.correct,
 		hintsUsed: entry.hintsUsed,
