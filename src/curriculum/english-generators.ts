@@ -157,6 +157,7 @@ const y5Possibility: Generator = ({ rng, difficulty, type, id }) => {
 			id,
 			objectiveCode: "EN-Y5-GR-POSSIBILITY",
 			type: "multiple_choice",
+			...(certain ? {} : { variant: "possible" }),
 			difficulty,
 			prompt: certain
 				? "Which word shows that something is certain to happen?"

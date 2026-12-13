@@ -411,6 +411,7 @@ const y5Primes: Generator = ({ rng, difficulty, type, id }) => {
 		return {
 			...base,
 			type,
+			...(askPrime ? {} : { variant: "not-prime" }),
 			prompt: askPrime ? "Which of these numbers is prime?" : "Which of these numbers is not prime?",
 			choices: choicesFor(rng, answer, others),
 			answer: formatNumber(answer),

@@ -67,6 +67,8 @@ describe("item template keys", () => {
 	it("names a variant when one item type has several question shapes", () => {
 		expect(byCode.get("MA-Y5-MD-FACTORS")).toContain("MA-Y5-MD-FACTORS:numeric.hcf");
 		expect(byCode.get("MA-Y5-MD-PRIMES")).toContain("MA-Y5-MD-PRIMES:numeric.smallest-factor");
+		expect(byCode.get("MA-Y5-MD-PRIMES")).toContain("MA-Y5-MD-PRIMES:multiple_choice.not-prime");
+		expect(byCode.get("EN-Y5-GR-POSSIBILITY")).toContain("EN-Y5-GR-POSSIBILITY:multiple_choice.possible");
 		expect(byCode.get("MA-Y5-MD-SQUARES")).toContain("MA-Y5-MD-SQUARES:numeric.cube");
 		expect(byCode.get("MA-Y5-PV-DIGIT-VALUE")).toContain("MA-Y5-PV-DIGIT-VALUE:multiple_choice.largest");
 		expect(byCode.get("EN-Y5-GR-RELATIVE-CLAUSES")).toContain("EN-Y5-GR-RELATIVE-CLAUSES:written.clause");
