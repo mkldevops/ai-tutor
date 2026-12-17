@@ -104,7 +104,12 @@ export async function getInsights(deps: Deps, query: InsightsQuery): Promise<Ins
 	const attempts = evidenceAttempts(own(attemptRows.rows));
 	const sessions = own(sessionRows.rows);
 	const known = new Set(sessions.map((s) => s.id));
-	const missing = [...new Set(attempts.map((a) => a.sessionId))].filter((id) => !known.has(id));
+	const events = own([...exitRows.rows, ...chatRows.rows]);
+	const referenced = [
+		...attempts.map((a) => a.sessionId),
+		...events.flatMap((e) => (e.sessionId ? [e.sessionId] : [])),
+	];
+	const missing = [...new Set(referenced)].filter((id) => !known.has(id));
 	const earlier = own(
 		(await Promise.all(missing.map((id) => store.learning_sessions.get(id)))).filter(
 			(s): s is LearningSessionRecord => s !== null,
@@ -131,9 +136,10 @@ export async function getInsights(deps: Deps, query: InsightsQuery): Promise<Ins
 		),
 		sessions: sessions.map(toSession),
 		attemptSessions: earlier.map(toSession),
-		events: own([...exitRows.rows, ...chatRows.rows]).map(
+		events: events.map(
 			(e): InsightEvent => ({
 				name: e.name as InsightEvent["name"],
+				sessionId: e.sessionId,
 				objectiveCode: e.objectiveCode,
 				templateKey: e.templateKey,
 				phase: e.phase,

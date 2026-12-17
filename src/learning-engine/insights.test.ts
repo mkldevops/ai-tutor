@@ -160,7 +160,7 @@ describe("buildInsights rule boundaries", () => {
 
 describe("buildInsights aggregates", () => {
 	it("reports accuracy, mean hints, timed median and the top 5 normalised wrong answers", () => {
-		const wrong = ["7 ", "7", "8", "8", "9", "10", "11", "12"];
+		const wrong = ["7 ", "7", "8", "+8", "9", "10", "11", "1,2"];
 		const report = buildInsights(
 			input({
 				attempts: attempts("A:t", 10, {
@@ -197,10 +197,10 @@ describe("buildInsights aggregates", () => {
 					{ id: "e", objectiveCode: "A", kind: "extra", phase: "guided", completedAt: null },
 				],
 				events: [
-					{ name: "lesson_exit", objectiveCode: "A", templateKey: null, phase: "guided" },
-					{ name: "lesson_exit", objectiveCode: "A", templateKey: null, phase: "guided" },
-					{ name: "lesson_exit", objectiveCode: "A", templateKey: null, phase: "instruction" },
-					{ name: "chat_opened", objectiveCode: "A", templateKey: "A:t", phase: "guided" },
+					{ name: "lesson_exit", sessionId: null, objectiveCode: "A", templateKey: null, phase: "guided" },
+					{ name: "lesson_exit", sessionId: null, objectiveCode: "A", templateKey: null, phase: "guided" },
+					{ name: "lesson_exit", sessionId: null, objectiveCode: "A", templateKey: null, phase: "instruction" },
+					{ name: "chat_opened", sessionId: null, objectiveCode: "A", templateKey: "A:t", phase: "guided" },
 				],
 			}),
 		);
@@ -224,8 +224,8 @@ describe("buildInsights aggregates", () => {
 			input({
 				attempts: attempts("A:t", 2),
 				events: [
-					{ name: "chat_opened", objectiveCode: "A", templateKey: "A:t", phase: "guided" },
-					{ name: "chat_opened", objectiveCode: "A", templateKey: "A:t", phase: "independent" },
+					{ name: "chat_opened", sessionId: null, objectiveCode: "A", templateKey: "A:t", phase: "guided" },
+					{ name: "chat_opened", sessionId: null, objectiveCode: "A", templateKey: "A:t", phase: "independent" },
 				],
 			}),
 		);

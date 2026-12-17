@@ -1,5 +1,5 @@
 import type { EvidenceMode, ItemType, LessonPhase, SessionKind } from "#/domain/types";
-import { normaliseText } from "./grading";
+import { normaliseNumeric, normaliseText } from "./grading";
 import { DEFAULT_POLICY, type MasteryPolicy, summariseSessions } from "./mastery";
 import { countFailedAssessments, STUCK_AFTER_FAILED_ASSESSMENTS } from "./programme";
 
@@ -42,6 +42,7 @@ export type InsightSession = {
 
 export type InsightEvent = {
 	name: "lesson_exit" | "chat_opened";
+	sessionId: string | null;
 	objectiveCode: string | null;
 	templateKey: string | null;
 	phase: string | null;
@@ -54,7 +55,7 @@ export type InsightInput = {
 	attempts: readonly InsightAttempt[];
 	/** Sessions created in the window: they feed the lesson funnel. */
 	sessions: readonly InsightSession[];
-	/** Every session the window's attempts belong to, so completion is known for sessions started earlier. */
+	/** Sessions started before the window that its attempts or events belong to. */
 	attemptSessions: readonly InsightSession[];
 	events: readonly InsightEvent[];
 	/** Pending reviews as of `now`, not windowed. */
@@ -160,11 +161,17 @@ function groupBy<T>(rows: readonly T[], key: (row: T) => string): Map<string, T[
 
 const byCountThenKey = (a: [string, number], b: [string, number]) => b[1] - a[1] || a[0].localeCompare(b[0]);
 
+/** Groups answers the grader treats as equal: "1,000" and "1000" are one wrong answer. */
+export function wrongAnswerKey(response: string): string {
+	const n = normaliseNumeric(response);
+	return n === null ? normaliseText(response) : String(n);
+}
+
 function wrongAnswers(attempts: readonly InsightAttempt[]): WrongAnswer[] {
 	return [
 		...countBy(
 			attempts.filter((a) => !a.correct),
-			(a) => normaliseText(a.response),
+			(a) => wrongAnswerKey(a.response),
 		),
 	]
 		.sort(byCountThenKey)
@@ -285,16 +292,16 @@ export function buildInsights(input: InsightInput): InsightsReport {
 	const policy = input.policy ?? DEFAULT_POLICY;
 	const top = th.topWrongAnswers;
 	const now = input.now.toISOString();
-	const completed = new Set(
-		[...input.sessions, ...input.attemptSessions].filter((s) => s.completedAt !== null).map((s) => s.id),
-	);
+	const allSessions = [...input.sessions, ...input.attemptSessions];
+	const completed = new Set(allSessions.filter((s) => s.completedAt !== null).map((s) => s.id));
+	const sessionObjective = new Map(allSessions.map((s) => [s.id, s.objectiveCode]));
+	const exitObjective = (e: InsightEvent) =>
+		(e.sessionId ? sessionObjective.get(e.sessionId) : undefined) ?? e.objectiveCode;
 	const chats = input.events.filter((e) => e.name === "chat_opened");
 	const chatsByTemplate = countBy(chats, (e) => e.templateKey ?? UNKNOWN_TEMPLATE);
 	const chatsByObjective = countBy(chats, (e) => e.objectiveCode);
-	const exitsByObjective = groupBy(
-		input.events.filter((e) => e.name === "lesson_exit" && e.objectiveCode !== null),
-		(e) => e.objectiveCode as string,
-	);
+	const exits = input.events.filter((e) => e.name === "lesson_exit" && exitObjective(e) !== null);
+	const exitsByObjective = groupBy(exits, (e) => exitObjective(e) as string);
 	const attemptsByObjective = groupBy(input.attempts, (a) => a.objectiveCode);
 	const sessionsByObjective = groupBy(input.sessions, (s) => s.objectiveCode);
 	const reviewsByObjective = groupBy(input.pendingReviews, (r) => r.objectiveCode);

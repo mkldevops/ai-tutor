@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { AttemptMode } from "#/domain/types";
+import { currentItem } from "#/learning-engine/lesson";
 import { createMemoryStore } from "../store/memory-store";
 import type { DataStore } from "../store/types";
+import { createFamilyForUser, createStudent } from "./family";
 import { getInsights, type InsightsWindow, rowsInWindow } from "./insights";
+import { answerSession, startSession } from "./learning";
+import { recordClientLearningEvent } from "./learning-events";
+import { placeAt } from "./programme-fixtures";
 
 const WINDOW: InsightsWindow = { from: "2026-12-01T00:00:00.000Z", to: "2026-12-15T00:00:00.000Z" };
 const NOW = new Date("2026-12-16T00:00:00.000Z");
@@ -236,5 +241,45 @@ describe("rowsInWindow", () => {
 		expect(capped.truncated).toBe(true);
 		expect(capped.rows).toHaveLength(700);
 		expect(capped.rows.at(-1)?.createdAt).toBe(full.rows.at(-1)?.createdAt);
+	});
+});
+
+describe("getInsights over a real lesson", () => {
+	it("groups the lesson's answers by template and puts its exit on the lesson objective", async () => {
+		const store = createMemoryStore();
+		const alice = await createFamilyForUser(store, "user-alice", "Alice family");
+		const bob = await createFamilyForUser(store, "user-bob", "Bob family");
+		const prefs = { readingSupport: false, theme: "calm" as const };
+		const sam = (await createStudent(store, alice, { displayName: "Sam", yearGroup: 3, preferences: prefs })).id;
+		const objective = "MA-Y3-AS-MENTAL";
+		await placeAt(store, sam, objective);
+		let res = await startSession({ store }, alice, { studentId: sam, objectiveCode: objective, kind: "lesson" });
+		await recordClientLearningEvent(store, alice, { sessionId: res.sessionId, name: "chat_opened" });
+		await recordClientLearningEvent(store, alice, { sessionId: res.sessionId, name: "lesson_exit" });
+		for (let i = 0; i < 20 && res.view.phase === "diagnostic"; i++) {
+			const session = await store.learning_sessions.get(res.sessionId);
+			res = await answerSession({ store }, alice, res.sessionId, `${currentItem(session!.state)!.answer}0`);
+		}
+		expect(res.view.phase).toBe("instruction");
+
+		const window = {
+			from: new Date(Date.now() - 60_000).toISOString(),
+			to: new Date(Date.now() + 60_000).toISOString(),
+		};
+		const report = await getInsights({ store }, { window, scope: { kind: "family", familyId: alice.familyId } });
+		const lesson = report.objectives.find((o) => o.objectiveCode === objective);
+		expect(lesson?.funnel.slice(0, 3)).toEqual([
+			{ stage: "started", sessions: 1 },
+			{ stage: "instruction", sessions: 1 },
+			{ stage: "guided", sessions: 0 },
+		]);
+		expect(lesson?.exits).toEqual([{ phase: "diagnostic", count: 1 }]);
+		expect(report.objectives.reduce((n, o) => n + o.chatOpens, 0)).toBe(1);
+		expect(report.templates.length).toBeGreaterThan(0);
+		expect(report.templates.every((t) => t.templateKey !== "unknown" && t.accuracy === 0)).toBe(true);
+		expect(report.templates.every((t) => t.templateKey.startsWith(`${t.objectiveCode}:`))).toBe(true);
+
+		const other = await getInsights({ store }, { window, scope: { kind: "family", familyId: bob.familyId } });
+		expect(other).toMatchObject({ objectives: [], templates: [], candidates: [] });
 	});
 });

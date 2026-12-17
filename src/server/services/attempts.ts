@@ -1,4 +1,5 @@
 import type { Item } from "#/domain/types";
+import { UNKNOWN_TEMPLATE } from "#/learning-engine/insights";
 import type { AttemptRecord } from "../store/types";
 
 export type ItemAttemptFields = Pick<AttemptRecord, "itemType" | "prompt" | "expected" | "templateKey">;
@@ -24,7 +25,7 @@ export function responseTimeFields(value: number | undefined): Pick<AttemptRecor
 	return responseMs === undefined ? {} : { responseMs };
 }
 
-export const UNKNOWN_TEMPLATE_KEY = "unknown";
+export const UNKNOWN_TEMPLATE_KEY = UNKNOWN_TEMPLATE;
 
 export const templateKeyOrUnknown = (attempt: Pick<AttemptRecord, "templateKey">): string =>
 	attempt.templateKey || UNKNOWN_TEMPLATE_KEY;
